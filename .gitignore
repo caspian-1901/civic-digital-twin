@@ -20,3 +20,5 @@ weights/
 # OS
 .DS_Store
 Thumbs.db
+# Local virtual environments
+venv/
