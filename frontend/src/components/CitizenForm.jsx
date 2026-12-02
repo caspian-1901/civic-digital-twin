@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { submitReport, USE_MOCKS } from "../api";
+import { mockSubmitReport } from "../mocks";
 
 export default function CitizenForm() {
   const [file, setFile] = useState(null);
@@ -6,16 +8,21 @@ export default function CitizenForm() {
   const [coords, setCoords] = useState(null);
   const [status, setStatus] = useState("");
   const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   function handleFile(e) {
     const f = e.target.files[0];
     if (!f) return;
+    if (!f.type.startsWith("image/")) { setStatus("Choose an image file."); return; }
+    if (f.size > 10 * 1024 * 1024) { setStatus("Choose an image smaller than 10 MB."); return; }
+    if (preview) URL.revokeObjectURL(preview);
     setFile(f);
     setPreview(URL.createObjectURL(f));
     setResult(null);
   }
 
   function getLocation() {
+    if (!navigator.geolocation) { setStatus("Location is not supported by this browser."); return; }
     setStatus("Getting location...");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -25,40 +32,42 @@ export default function CitizenForm() {
         });
         setStatus("");
       },
-      () => setStatus("Location access denied")
+      (error) => setStatus(error.code === error.PERMISSION_DENIED ? "Location access was denied. Allow location access or try again." : "Could not get your location. Check your device settings and try again."),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
     );
   }
 
-  function handleSubmit() {
+  async function handleSubmit(event) {
+    event.preventDefault();
     if (!file || !coords) {
       setStatus("Add a photo and your location first");
       return;
     }
-    setStatus("Submitting...");
-    // Mock response — replaced with a real API call on day 3
-    setTimeout(() => {
-      setResult({
-        issue_class: "pothole",
-        severity: "high",
-        ward_id: 14,
-        deduped: true,
-        report_count: 12,
-      });
-      setStatus("");
-    }, 600);
+    setBusy(true); setResult(null); setStatus("");
+    try {
+      const response = USE_MOCKS ? await mockSubmitReport() : await submitReport({ file, ...coords });
+      setResult(response);
+      setStatus("Your report was submitted.");
+    } catch (error) {
+      setStatus(error.message || "Report submission failed. Please try again.");
+    } finally { setBusy(false); }
   }
 
   return (
-    <div style={styles.page}>
+    <div className="citizen-page" style={styles.page}>
+      <p className="eyebrow">CITIZEN SERVICES</p>
       <h2 style={styles.title}>Report a civic issue</h2>
+      <p>Share a photo and location so the city team can review the issue.</p>
 
-      <label style={styles.label}>Photo</label>
-      <input type="file" accept="image/*" onChange={handleFile} />
+      <form onSubmit={handleSubmit}>
+      <label style={styles.label} htmlFor="report-photo">Photo</label>
+      <input id="report-photo" type="file" accept="image/*" onChange={handleFile} aria-describedby="photo-help" />
+      <small id="photo-help" className="helper-text">Image files up to 10 MB.</small>
 
       {preview && <img src={preview} alt="preview" style={styles.preview} />}
 
       <label style={styles.label}>Location</label>
-      <button onClick={getLocation} style={styles.secondary}>
+      <button type="button" onClick={getLocation} style={styles.secondary} disabled={busy}>
         Use my current location
       </button>
       {coords && (
@@ -67,14 +76,14 @@ export default function CitizenForm() {
         </p>
       )}
 
-      <button onClick={handleSubmit} style={styles.primary}>
-        Submit report
+      <button type="submit" style={styles.primary} disabled={busy}>
+        {busy ? "Submitting…" : "Submit report"}
       </button>
 
-      {status && <p style={styles.status}>{status}</p>}
+      {status && <p role="status" aria-live="polite" style={styles.status}>{status}</p>}
 
       {result && (
-        <div style={styles.card}>
+        <div className="result-card" style={styles.card}>
           <h3 style={styles.cardTitle}>Report received</h3>
           <p><strong>Detected:</strong> {result.issue_class}</p>
           <p><strong>Severity:</strong> {result.severity}</p>
@@ -87,6 +96,7 @@ export default function CitizenForm() {
           )}
         </div>
       )}
+      </form>
     </div>
   );
 }
