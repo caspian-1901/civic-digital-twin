@@ -11,10 +11,11 @@ export const mockReports = [
     report_count: 4, lat: 19.0176, lng: 72.8562, created_at: "2026-09-10T12:00:00" },
 ];
 
-export const mockForecast = Array.from({ length: 48 }, (_, i) => ({
-  ts: `2026-09-11T${String(i % 24).padStart(2, "0")}:00:00`,
-  value: 80 + Math.round(40 * Math.sin(i / 4) + Math.random() * 15),
-}));
+export const mockForecast = Array.from({ length: 48 }, (_, i) => {
+  const time = new Date("2026-09-11T00:00:00");
+  time.setHours(time.getHours() + i);
+  return { ts: time.toISOString(), value: 80 + Math.round(40 * Math.sin(i / 4) + 8 * Math.sin(i / 1.8)) };
+});
 
 export const mockPlan = [
   { ward: "Ward 14", issue: "pothole", priority: 1,
@@ -24,3 +25,19 @@ export const mockPlan = [
     action: "Deploy pump unit today",
     justification: "High severity with 7 reports, rainfall trend worsening" },
 ];
+
+export const mockResponseTimes = [
+  { ward_id: 14, avg_hours: 31.2, open_count: 4 },
+  { ward_id: 9, avg_hours: 18.6, open_count: 7 },
+  { ward_id: 22, avg_hours: 42.1, open_count: 2 },
+];
+
+export async function mockSubmitReport() {
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  return { id: Date.now(), issue_class: "pothole", severity: "high", ward_id: 14, deduped: true, report_count: 12 };
+}
+
+export async function mockGeneratePlan() {
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  return mockPlan;
+}

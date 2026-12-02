@@ -15,6 +15,7 @@ function makeIcon(severity) {
 }
 
 export default function CityMap({ reports, onSelect }) {
+  const mappableReports = reports.filter((report) => Number.isFinite(Number(report.lat)) && Number.isFinite(Number(report.lng)));
   return (
     <MapContainer center={[19.076, 72.877]} zoom={11}
       style={{ height: 420, borderRadius: 8 }}>
@@ -22,7 +23,7 @@ export default function CityMap({ reports, onSelect }) {
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution="&copy; OpenStreetMap contributors"
       />
-      {reports.map((r) => (
+      {mappableReports.map((r) => (
         <Marker key={r.id} position={[r.lat, r.lng]} icon={makeIcon(r.severity)}
           eventHandlers={{ click: () => onSelect(r) }}>
           <Popup>

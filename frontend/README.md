@@ -1,16 +1,30 @@
-# React + Vite
+# Civic Digital Twin frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Run locally
 
-Currently, two official plugins are available:
+```sh
+npm install
+npm run dev
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The app uses sample data by default, so the citizen reporting form and officer dashboard are usable without backend services. To call the local services described in the repository's `CONTRACTS.md`, create a `.env.local` file:
 
-## React Compiler
+```dotenv
+VITE_USE_MOCKS=false
+VITE_API_BASE_URL=http://localhost:8000
+VITE_FORECAST_BASE_URL=http://localhost:8002
+VITE_AGENT_BASE_URL=http://localhost:8003
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The vision service is not called directly by the browser: `POST /reports` is expected to accept the image and coordinates and run detection as part of submission. Confirm this flow with the backend team. All services must allow browser CORS requests from the Vite origin (`http://localhost:5173`).
 
-## Expanding the Oxlint configuration
+`CONTRACTS.md` does not currently define the JSON request body for `POST /agent/plan`. The frontend currently sends `{ reports }`; agree on that request shape with the service owner before turning off mock mode for agent plans.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+The current forecast service returns PM2.5 concentration in micrograms per cubic metre, not AQI. The chart labels the measurement as PM2.5.
+
+## Commands
+
+- `npm run dev` starts the local development server.
+- `npm run build` creates the production bundle.
+- `npm run lint` runs Oxlint.
+- `npm run preview` serves the production bundle locally.
