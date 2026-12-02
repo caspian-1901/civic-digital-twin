@@ -17,5 +17,25 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://civic:civic@db:5432/civic
+      VISION_URL: ${VISION_URL:-http://host.docker.internal:8001/detect}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  forecast:
+    build:
+      context: .
+      dockerfile: services/forecast/Dockerfile
+    ports:
+      - "8002:8002"
+
 volumes:
   civic_postgres_data:

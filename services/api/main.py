@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI, Query, UploadFile, File, Form, HTTPException
 import httpx
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,7 +47,7 @@ async def submit_report(
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(
-                "http://localhost:8001/detect",
+                os.getenv("VISION_URL", "http://localhost:8001/detect"),
                 files={
                     "image": (
                         image.filename,
