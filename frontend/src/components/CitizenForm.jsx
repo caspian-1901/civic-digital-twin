@@ -10,117 +10,81 @@ export default function CitizenForm() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  function handleFile(e) {
-    const f = e.target.files[0];
-    if (!f) return;
-    if (!f.type.startsWith("image/")) { setStatus("Choose an image file."); return; }
-    if (f.size > 10 * 1024 * 1024) { setStatus("Choose an image smaller than 10 MB."); return; }
+  function handleFile(event) {
+    const selectedFile = event.target.files[0];
+    if (!selectedFile) return;
+    if (!selectedFile.type.startsWith("image/")) { setStatus("Choose an image file."); return; }
+    if (selectedFile.size > 10 * 1024 * 1024) { setStatus("Choose an image smaller than 10 MB."); return; }
     if (preview) URL.revokeObjectURL(preview);
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
+    setFile(selectedFile);
+    setPreview(URL.createObjectURL(selectedFile));
     setResult(null);
+    setStatus("");
   }
 
   function getLocation() {
     if (!navigator.geolocation) { setStatus("Location is not supported by this browser."); return; }
-    setStatus("Getting location...");
+    setStatus("Getting your location…");
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({
-          lat: pos.coords.latitude.toFixed(5),
-          lng: pos.coords.longitude.toFixed(5),
-        });
+      (position) => {
+        setCoords({ lat: position.coords.latitude.toFixed(5), lng: position.coords.longitude.toFixed(5) });
         setStatus("");
       },
-      (error) => setStatus(error.code === error.PERMISSION_DENIED ? "Location access was denied. Allow location access or try again." : "Could not get your location. Check your device settings and try again."),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+      (error) => setStatus(error.code === error.PERMISSION_DENIED ? "Location access was denied. Allow it in your browser settings and try again." : "Could not get your location. Check your device settings and try again."),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
     );
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!file || !coords) {
-      setStatus("Add a photo and your location first");
-      return;
-    }
+    if (!file || !coords) { setStatus("Add a photo and your location to continue."); return; }
     setBusy(true); setResult(null); setStatus("");
     try {
       const response = USE_MOCKS ? await mockSubmitReport() : await submitReport({ file, ...coords });
       setResult(response);
       setStatus("Your report was submitted.");
-    } catch (error) {
-      setStatus(error.message || "Report submission failed. Please try again.");
-    } finally { setBusy(false); }
+    } catch (error) { setStatus(error.message || "Report submission failed. Please try again."); }
+    finally { setBusy(false); }
   }
 
   return (
-    <div className="citizen-page" style={styles.page}>
-      <p className="eyebrow">CITIZEN SERVICES</p>
-      <h2 style={styles.title}>Report a civic issue</h2>
-      <p>Share a photo and location so the city team can review the issue.</p>
+    <main className="citizen-page">
+      <header className="citizen-intro">
+        <p className="eyebrow">CITIZEN PORTAL <span className="intro-divider">/</span> MUMBAI</p>
+        <h1>Help make your<br /><span>neighborhood better.</span></h1>
+        <p className="intro-copy">Report a civic issue and help the city team respond where it matters most.</p>
+      </header>
+      <div className="citizen-layout">
+        <aside className="citizen-aside">
+          <div className="aside-note"><span className="aside-note-icon">i</span><div><strong>How it works</strong><p>Share a clear photo and your location. We’ll route it to the right city team.</p></div></div>
+          <div className="aside-steps"><div className="aside-step"><span>01</span><p>Add a photo</p></div><div className="step-rule" /><div className="aside-step"><span>02</span><p>Pin your location</p></div><div className="step-rule" /><div className="aside-step"><span>03</span><p>Send your report</p></div></div>
+          <p className="privacy-note"><span aria-hidden="true">◇</span> Your location is used to route this report to the correct ward.</p>
+        </aside>
 
-      <form onSubmit={handleSubmit}>
-      <label style={styles.label} htmlFor="report-photo">Photo</label>
-      <input id="report-photo" type="file" accept="image/*" onChange={handleFile} aria-describedby="photo-help" />
-      <small id="photo-help" className="helper-text">Image files up to 10 MB.</small>
+        <section className="report-card">
+          <div className="report-card-heading"><div><p className="eyebrow">NEW REPORT</p><h2>Tell us what’s happening</h2></div><span className="required-note">* Required</span></div>
+          <form onSubmit={handleSubmit}>
+            <div className="form-section-heading"><span className="form-step-number">1</span><div><strong>Issue photo</strong><small>Use a clear image of the problem.</small></div></div>
+            <label className={preview ? "upload-dropzone has-file" : "upload-dropzone"} htmlFor="report-photo">
+              <input id="report-photo" className="upload-input" type="file" accept="image/*" onChange={handleFile} aria-describedby="photo-help" />
+              {preview ? <img src={preview} alt="Preview of the selected issue" className="photo-preview" /> : <span className="upload-content"><span className="upload-icon" aria-hidden="true">↑</span><strong>Choose a photo to upload</strong><small>JPG or PNG · up to 10 MB</small></span>}
+            </label>
+            {file && <p className="file-name">{file.name}</p>}
+            <small id="photo-help" className="screen-reader-only">Image files up to 10 MB.</small>
 
-      {preview && <img src={preview} alt="preview" style={styles.preview} />}
+            <div className="form-section-heading location-heading"><span className="form-step-number">2</span><div><strong>Issue location</strong><small>We’ll use this to find the correct ward.</small></div></div>
+            <div className={coords ? "location-card located" : "location-card"}>
+              <span className="location-pin" aria-hidden="true">⌖</span>
+              <div className="location-copy"><strong>{coords ? "Location captured" : "Add your current location"}</strong><small>{coords ? `${coords.lat}, ${coords.lng}` : "Allow location access to place your report."}</small></div>
+              <button type="button" className="location-button" onClick={getLocation} disabled={busy}>{coords ? "Update" : "Use my location"}</button>
+            </div>
 
-      <label style={styles.label}>Location</label>
-      <button type="button" onClick={getLocation} style={styles.secondary} disabled={busy}>
-        Use my current location
-      </button>
-      {coords && (
-        <p style={styles.coords}>
-          {coords.lat}, {coords.lng}
-        </p>
-      )}
-
-      <button type="submit" style={styles.primary} disabled={busy}>
-        {busy ? "Submitting…" : "Submit report"}
-      </button>
-
-      {status && <p role="status" aria-live="polite" style={styles.status}>{status}</p>}
-
-      {result && (
-        <div className="result-card" style={styles.card}>
-          <h3 style={styles.cardTitle}>Report received</h3>
-          <p><strong>Detected:</strong> {result.issue_class}</p>
-          <p><strong>Severity:</strong> {result.severity}</p>
-          <p><strong>Ward:</strong> {result.ward_id}</p>
-          {result.deduped && (
-            <p style={styles.merged}>
-              Merged with an existing report — now {result.report_count} people
-              have reported this.
-            </p>
-          )}
-        </div>
-      )}
-      </form>
-    </div>
+            <button type="submit" className="submit-report-button" disabled={busy}>{busy ? "Submitting report…" : "Submit report"}<span aria-hidden="true">→</span></button>
+            {status && <p className={result ? "form-status success" : "form-status"} role="status" aria-live="polite">{status}</p>}
+            {result && <div className="report-result" role="status"><div className="result-check" aria-hidden="true">✓</div><div><strong>Report received</strong><p>{result.issue_class} · {result.severity} severity · Ward {result.ward_id}</p>{result.deduped && <small>Joined an existing report. {result.report_count} people have reported this issue.</small>}</div></div>}
+          </form>
+        </section>
+      </div>
+    </main>
   );
 }
-
-const styles = {
-  page: { maxWidth: 480, margin: "0 auto", padding: 24,
-          fontFamily: "system-ui, sans-serif", color: "#23231f" },
-  title: { fontSize: 20, fontWeight: 600, marginBottom: 20 },
-  label: { display: "block", marginTop: 18, marginBottom: 6,
-           fontSize: 13, fontWeight: 600, color: "#5f5e5a" },
-  preview: { width: "100%", borderRadius: 8, marginTop: 12,
-             border: "1px solid #d3d1c7" },
-  coords: { fontSize: 13, color: "#5f5e5a", marginTop: 8 },
-  secondary: { padding: "8px 14px", borderRadius: 6,
-               border: "1px solid #b4b2a9", background: "#f7f6f2",
-               cursor: "pointer", fontSize: 14 },
-  primary: { display: "block", width: "100%", marginTop: 24,
-             padding: "12px", borderRadius: 6, border: "none",
-             background: "#3d6b5c", color: "#fff", fontSize: 15,
-             fontWeight: 600, cursor: "pointer" },
-  status: { marginTop: 12, fontSize: 13, color: "#7a7871" },
-  card: { marginTop: 24, padding: 16, borderRadius: 8,
-          background: "#f7f6f2", border: "1px solid #d3d1c7" },
-  cardTitle: { fontSize: 15, fontWeight: 600, marginTop: 0, marginBottom: 10 },
-  merged: { marginTop: 10, padding: 10, borderRadius: 6,
-            background: "#e8efe9", fontSize: 13, color: "#2f5347" },
-};

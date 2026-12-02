@@ -55,6 +55,11 @@ export default function Dashboard() {
   }, [selected?.ward_id]);
 
   const issues = useMemo(() => [...new Set(reports.map((report) => report.issue_class))], [reports]);
+  const highSeverityCount = reports.filter((report) => report.severity === "high").length;
+  const wardCount = new Set(reports.map((report) => report.ward_id)).size;
+  const averageResponse = responseTimes.length
+    ? responseTimes.reduce((total, stat) => total + Number(stat.avg_hours || 0), 0) / responseTimes.length
+    : null;
   const sorted = useMemo(() => reports
     .filter((report) => issueFilter === "all" || report.issue_class === issueFilter)
     .filter((report) => severityFilter === "all" || report.severity === severityFilter)
@@ -71,26 +76,34 @@ export default function Dashboard() {
 
   return (
     <main className="dashboard-page">
-      <div className="page-heading"><div><p className="eyebrow">CITY OPERATIONS</p><h1>Municipal operations</h1></div>
-        {USE_MOCKS && <span className="mode-pill">Sample data</span>}</div>
+      <div className="page-heading">
+        <div><p className="eyebrow">MUMBAI · CIVIC RESPONSE CENTER</p><h1>Operations overview</h1><p className="page-subtitle">Monitor incoming reports and coordinate the city response.</p></div>
+        <div className="heading-actions">{USE_MOCKS && <span className="mode-pill"><span />Sample environment</span>}</div>
+      </div>
       {error && <div className="notice error" role="alert">{error} <button onClick={refresh}>Retry</button></div>}
+      <section className="metrics-row" aria-label="City summary">
+        <article className="metric-card metric-card-primary"><div className="metric-top"><span className="metric-icon icon-open" aria-hidden="true">↗</span><span className="metric-kicker">ACTIVE QUEUE</span></div><strong>{loading ? "—" : reports.length}</strong><span className="metric-label">Open reports</span></article>
+        <article className="metric-card"><div className="metric-top"><span className="metric-icon icon-alert" aria-hidden="true">!</span><span className="metric-kicker">NEEDS ATTENTION</span></div><strong>{loading ? "—" : highSeverityCount}</strong><span className="metric-label">High severity</span></article>
+        <article className="metric-card"><div className="metric-top"><span className="metric-icon icon-ward" aria-hidden="true">⌖</span><span className="metric-kicker">CITY COVERAGE</span></div><strong>{loading ? "—" : wardCount}</strong><span className="metric-label">Wards reporting</span></article>
+        <article className="metric-card"><div className="metric-top"><span className="metric-icon icon-time" aria-hidden="true">◷</span><span className="metric-kicker">RESPONSE PACE</span></div><strong>{averageResponse == null ? "—" : averageResponse.toFixed(1)}<small>{averageResponse == null ? "" : "h"}</small></strong><span className="metric-label">Average response time</span></article>
+      </section>
       <div className="dashboard-grid">
         <section className="panel map-panel" aria-label="Open civic issues map">
-          <div className="panel-heading"><div><h2>Issue map</h2><p>Click a marker to view that ward’s forecast.</p></div></div>
+          <div className="panel-heading"><div className="panel-title-group"><span className="section-index">01</span><div><h2>City issue map</h2><p>Explore reported issues by location and severity.</p></div></div><span className="panel-tag">LIVE MAP</span></div>
           <Suspense fallback={<div className="chart-state">Loading map…</div>}><CityMap reports={reports} onSelect={setSelected} /></Suspense>
-          <div className="forecast-heading"><div><h2>Air quality forecast</h2><p>{selected ? `Ward ${selected.ward_id} · next 48 hours` : USE_MOCKS ? "Sample city forecast · next 48 hours" : "Select a report to view its ward forecast"}</p></div></div>
+          <div className="forecast-heading"><div className="panel-title-group"><span className="section-index">02</span><div><h2>Air quality outlook</h2><p>{selected ? `Ward ${selected.ward_id} · next 48 hours` : USE_MOCKS ? "Sample city forecast · next 48 hours" : "Select a report to view its ward forecast"}</p></div></div><span className="forecast-unit">PM2.5 · µg/m³</span></div>
           {forecastError && <div className="notice error" role="alert">{forecastError}</div>}
           <Suspense fallback={<div className="chart-state">Loading forecast chart…</div>}><ForecastChart data={forecast} /></Suspense>
         </section>
         <section className="panel issues-panel" aria-label="Open civic issues">
           <div className="stats-section">
-            <div className="panel-heading"><div><h2>Response times</h2><p>Average time to resolve by ward</p></div></div>
+            <div className="panel-heading"><div className="panel-title-group"><span className="section-index">03</span><div><h2>Response by ward</h2><p>Average time to resolve</p></div></div></div>
             {statsError && <div className="notice error" role="alert">Could not load response statistics: {statsError}</div>}
             {!statsError && responseTimes.length === 0 && <p className="empty-state compact-empty">No response-time statistics available.</p>}
             {!statsError && responseTimes.length > 0 && <div className="stats-grid">{responseTimes.map((stat) => <div className="stat-card" key={stat.ward_id}><span>Ward {stat.ward_id}</span><strong>{Number(stat.avg_hours).toFixed(1)}<small> hrs</small></strong><small>{stat.open_count} open</small></div>)}</div>}
           </div>
-          <div className="panel-heading"><div><h2>Open issues</h2><p>{loading ? "Loading reports…" : `${sorted.length} shown · ${reports.length} total`}</p></div>
-            {!USE_MOCKS && <button className="quiet-button" onClick={refresh} disabled={loading}>Refresh</button>}
+          <div className="panel-heading queue-heading"><div className="panel-title-group"><span className="section-index">04</span><div><h2>Open report queue</h2><p>{loading ? "Loading reports…" : `${sorted.length} shown · ${reports.length} total`}</p></div></div>
+            {!USE_MOCKS && <button className="quiet-button" onClick={refresh} disabled={loading}><span className="refresh-glyph" aria-hidden="true">↻</span>Refresh</button>}
           </div>
           <div className="filters">
             <label>Issue type<select value={issueFilter} onChange={(event) => setIssueFilter(event.target.value)}><option value="all">All types</option>{issues.map((issue) => <option key={issue} value={issue}>{issue}</option>)}</select></label>
