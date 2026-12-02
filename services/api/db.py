@@ -171,3 +171,85 @@ def increment_report_count(report_id: int):
             report = cur.fetchone()
             conn.commit()
             return report
+
+
+def resolve_report(report_id: int):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE reports
+                SET resolved = TRUE,
+                    resolved_at = NOW()
+                WHERE id = %s
+                  AND resolved = FALSE
+                RETURNING id, resolved_at,
+                    EXTRACT(EPOCH FROM
+                        (resolved_at - created_at)
+                    ) / 3600.0 AS hours_open
+                """,
+                (report_id,),
+            )
+
+            report = cur.fetchone()
+
+            if report is None:
+                return None
+
+            cur.execute(
+                """
+                INSERT INTO report_resolutions
+                    (report_id, resolved_at, hours_open)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    report["id"],
+                    report["resolved_at"],
+                    report["hours_open"],
+                ),
+            )
+
+            conn.commit()
+
+            return {
+                "id": report["id"],
+                "resolved_at": report["resolved_at"],
+                "hours_open": round(
+                    float(report["hours_open"]), 2
+                ),
+            }
+
+
+def get_response_times():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT
+                    r.ward_id,
+                    ROUND(
+                        AVG(rr.hours_open)::numeric, 2
+                    ) AS avg_hours,
+                    COUNT(*) FILTER (
+                        WHERE r.resolved = FALSE
+                    ) AS open_count
+                FROM reports r
+                LEFT JOIN report_resolutions rr
+                    ON r.id = rr.report_id
+                GROUP BY r.ward_id
+                ORDER BY r.ward_id
+            """)
+
+            rows = cur.fetchall()
+
+            return [
+                {
+                    "ward_id": row["ward_id"],
+                    "avg_hours": (
+                        float(row["avg_hours"])
+                        if row["avg_hours"] is not None
+                        else None
+                    ),
+                    "open_count": row["open_count"]
+                }
+                for row in rows
+            ]

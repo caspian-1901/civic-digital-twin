@@ -125,3 +125,27 @@ async def submit_report(
         "deduped": False,
         "report_count": report["report_count"],
     }
+
+
+from services.api.db import resolve_report
+
+
+@app.post("/reports/{id}/resolve")
+def resolve_issue(id: int):
+    result = resolve_report(id)
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Report not found or already resolved"
+        )
+
+    return result
+
+
+from services.api.db import get_response_times
+
+
+@app.get("/stats/response-times")
+def response_time_stats():
+    return get_response_times()
