@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: civic-postgis
+    environment:
+      POSTGRES_DB: civic
+      POSTGRES_USER: civic
+      POSTGRES_PASSWORD: civic
+    ports:
+      - "5432:5432"
+    volumes:
+      - civic_postgres_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U civic -d civic"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://civic:civic@db:5432/civic
+      VISION_URL: ${VISION_URL:-http://host.docker.internal:8001/detect}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  forecast:
+    build:
+      context: .
+      dockerfile: services/forecast/Dockerfile
+    ports:
+      - "8002:8002"
+
+volumes:
+  civic_postgres_data:

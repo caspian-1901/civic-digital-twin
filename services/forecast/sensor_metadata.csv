@@ -1,0 +1,46 @@
+sensor_id,location_id,station_name,ward_gid,ward_name
+20143,6927,"Colaba, Mumbai - MPCB",1.0,A
+12235926,6927,"Colaba, Mumbai - MPCB",1.0,A
+12235834,6945,"Kurla, Mumbai - MPCB",24.0,L
+19978,6945,"Kurla, Mumbai - MPCB",24.0,L
+19981,6948,"Chhatrapati Shivaji Intl. Airport (T2), Mumbai - MPCB",19.0,K/E
+12235860,6948,"Chhatrapati Shivaji Intl. Airport (T2), Mumbai - MPCB",19.0,K/E
+20079,6956,"Powai, Mumbai - MPCB",12.0,S
+12235896,6956,"Powai, Mumbai - MPCB",12.0,S
+20033,6959,"Siddharth Nagar-Worli, Mumbai - IITM",7.0,G/S
+12236435,6959,"Siddharth Nagar-Worli, Mumbai - IITM",7.0,G/S
+12252658,6965,"Borivali East, Mumbai - MPCB",11.0,R/C
+20087,6965,"Borivali East, Mumbai - MPCB",11.0,R/C
+12243930,6967,"Sion, Mumbai - MPCB",8.0,F/N
+20096,6967,"Sion, Mumbai - MPCB",8.0,F/N
+12235851,6987,"Vile Parle West, Mumbai - MPCB",14.0,K/W
+20251,6987,"Vile Parle West, Mumbai - MPCB",14.0,K/W
+36447,7850,"Bandra, Mumbai - MPCB",18.0,H/E
+23320,8039,Mumbai,24.0,L
+39404,11602,"Bandra Kurla Complex, Mumbai - IITM",18.0,H/E
+39416,11604,"Deonar, Mumbai - IITM",16.0,M/E
+39428,11606,"Borivali East, Mumbai - IITM",11.0,R/C
+12236418,11606,"Borivali East, Mumbai - IITM",11.0,R/C
+12236426,11611,"Malad West, Mumbai - IITM",21.0,P/N
+39454,11611,"Malad West, Mumbai - IITM",21.0,P/N
+40571,12024,"Chakala-Andheri East, Mumbai - IITM",19.0,K/E
+12442196,12024,"Chakala-Andheri East, Mumbai - IITM",19.0,K/E
+12236394,12039,"Khindipada-Bhandup West, Mumbai - IITM",13.0,T
+40608,12039,"Khindipada-Bhandup West, Mumbai - IITM",13.0,T
+40641,12040,"Mulund West, Mumbai - MPCB",13.0,T
+12236481,12040,"Mulund West, Mumbai - MPCB",13.0,T
+12236472,12044,"Kandivali East, Mumbai - MPCB",22.0,R/S
+40650,12044,"Kandivali East, Mumbai - MPCB",22.0,R/S
+389761,60661,"Siddharth Nagar-Worli, Mumbai - IITM",7.0,G/S
+12235914,3409323,"Worli, Mumbai - MPCB",7.0,G/S
+12708246,3409328,"Bandra Kurla Complex, Mumbai - IITM",18.0,H/E
+12236385,3409329,"Deonar, Mumbai - IITM",16.0,M/E
+12238348,3409479,"Mindspace-Malad West, Mumbai - MPCB",21.0,P/N
+12238375,3409482,"Bandra Kurla Complex, Mumbai - MPCB",18.0,H/E
+12238384,3409483,"Chembur, Mumbai - MPCB",16.0,M/E
+12238411,3409486,"Kherwadi_Bandra East, Mumbai - MPCB",18.0,H/E
+12238567,3409510,"Byculla, Mumbai - BMC",5.0,E
+12238576,3409511,"Shivaji Nagar, Mumbai - BMC",16.0,M/E
+12238585,3409512,"Kandivali West, Mumbai - BMC",11.0,R/C
+12238594,3409513,"Sewri, Mumbai - BMC",6.0,F/S
+12238603,3409514,"Ghatkopar, Mumbai - BMC",10.0,N
