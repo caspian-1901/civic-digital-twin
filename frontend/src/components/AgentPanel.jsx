@@ -2,7 +2,7 @@ import { useState } from "react";
 import { generateAgentPlan, USE_MOCKS } from "../api";
 import { mockGeneratePlan } from "../mocks";
 
-export default function AgentPanel({ reports = [] }) {
+export default function AgentPanel({ reports = [], accessToken }) {
   const [plan, setPlan] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -10,7 +10,7 @@ export default function AgentPanel({ reports = [] }) {
   async function generate() {
     setLoading(true); setError("");
     try {
-      const result = USE_MOCKS ? await mockGeneratePlan() : await generateAgentPlan({ reports });
+      const result = USE_MOCKS ? await mockGeneratePlan() : await generateAgentPlan({ reports }, accessToken);
       setPlan(result);
     } catch (err) { setError(err.message || "Could not generate a plan."); }
     finally { setLoading(false); }

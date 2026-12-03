@@ -9,7 +9,7 @@ const ForecastChart = lazy(() => import("./ForecastChart"));
 const order = { high: 0, medium: 1, low: 2 };
 const dot = { high: "#b3543f", medium: "#c19a4b", low: "#6b8f7a" };
 
-export default function Dashboard() {
+export default function Dashboard({ accessToken }) {
   const [reports, setReports] = useState(USE_MOCKS ? mockReports : []);
   const [selected, setSelected] = useState(null);
   const [issueFilter, setIssueFilter] = useState("all");
@@ -25,40 +25,43 @@ export default function Dashboard() {
   const refresh = useCallback(async () => {
     if (USE_MOCKS) { setReports(mockReports); setError(""); return; }
     setLoading(true); setError("");
-    try { setReports(await listReports()); }
+    try { setReports(await listReports(accessToken)); }
     catch (err) { setError(err.message); }
     finally { setLoading(false); }
-  }, []);
+  }, [accessToken]);
 
   useEffect(() => {
     if (USE_MOCKS) return;
     let cancelled = false;
-    listReports().then((data) => { if (!cancelled) setReports(data); })
+    listReports(accessToken).then((data) => { if (!cancelled) setReports(data); })
       .catch((err) => { if (!cancelled) setError(err.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [accessToken]);
   useEffect(() => {
     if (USE_MOCKS) return;
     let cancelled = false;
-    getResponseTimes().then((data) => { if (!cancelled) { setResponseTimes(data); setStatsError(""); } })
+    getResponseTimes(accessToken).then((data) => { if (!cancelled) { setResponseTimes(data); setStatsError(""); } })
       .catch((err) => { if (!cancelled) setStatsError(err.message); });
     return () => { cancelled = true; };
-  }, []);
+  }, [accessToken]);
   useEffect(() => {
     if (USE_MOCKS || selected?.ward_id == null) return;
     let cancelled = false;
-    getForecast({ wardId: selected?.ward_id, hours: 48 })
+    getForecast({ wardId: selected?.ward_id, hours: 48, accessToken })
       .then((data) => { if (!cancelled) { setForecast(data); setForecastError(""); } })
       .catch((err) => { if (!cancelled) { setForecast([]); setForecastError(err.message); } });
     return () => { cancelled = true; };
-  }, [selected?.ward_id]);
+  }, [selected?.ward_id, accessToken]);
 
   const issues = useMemo(() => [...new Set(reports.map((report) => report.issue_class))], [reports]);
   const highSeverityCount = reports.filter((report) => report.severity === "high").length;
   const wardCount = new Set(reports.map((report) => report.ward_id)).size;
-  const averageResponse = responseTimes.length
-    ? responseTimes.reduce((total, stat) => total + Number(stat.avg_hours || 0), 0) / responseTimes.length
+  const resolvedResponseTimes = responseTimes.filter(
+    (stat) => stat.avg_hours != null && Number.isFinite(Number(stat.avg_hours)),
+  );
+  const averageResponse = resolvedResponseTimes.length
+    ? resolvedResponseTimes.reduce((total, stat) => total + Number(stat.avg_hours), 0) / resolvedResponseTimes.length
     : null;
   const sorted = useMemo(() => reports
     .filter((report) => issueFilter === "all" || report.issue_class === issueFilter)
@@ -69,7 +72,7 @@ export default function Dashboard() {
   async function handleResolve(id) {
     if (USE_MOCKS) { setReports((current) => current.filter((report) => report.id !== id)); return; }
     setResolvingId(id); setError("");
-    try { await resolveReport(id); setReports((current) => current.filter((report) => report.id !== id)); }
+    try { await resolveReport(id, accessToken); setReports((current) => current.filter((report) => report.id !== id)); }
     catch (err) { setError(`Could not resolve report ${id}: ${err.message}`); }
     finally { setResolvingId(null); }
   }
@@ -102,7 +105,7 @@ export default function Dashboard() {
             <div className="panel-heading"><div className="panel-title-group"><span className="section-index">03</span><div><h2>Response by ward</h2><p>Average time to resolve</p></div></div></div>
             {statsError && <div className="notice error" role="alert">Could not load response statistics: {statsError}</div>}
             {!statsError && responseTimes.length === 0 && <p className="empty-state compact-empty">No response-time statistics available.</p>}
-            {!statsError && responseTimes.length > 0 && <div className="stats-grid">{responseTimes.map((stat) => <div className="stat-card" key={stat.ward_id}><span>Ward {stat.ward_id}</span><strong>{Number(stat.avg_hours).toFixed(1)}<small> hrs</small></strong><small>{stat.open_count} open</small></div>)}</div>}
+            {!statsError && responseTimes.length > 0 && <div className="stats-grid">{responseTimes.map((stat) => <div className="stat-card" key={stat.ward_id}><span>Ward {stat.ward_id}</span><strong>{stat.avg_hours == null ? "—" : Number(stat.avg_hours).toFixed(1)}{stat.avg_hours == null ? null : <small> hrs</small>}</strong><small>{stat.open_count} open · {stat.avg_hours == null ? "no resolved reports" : "resolved"}</small></div>)}</div>}
           </div>
           <div className="panel-heading queue-heading"><div className="panel-title-group"><span className="section-index">04</span><div><h2>Open report queue</h2><p>{loading ? "Loading reports…" : `${sorted.length} shown · ${reports.length} total`}</p></div></div>
             {!USE_MOCKS && <button className="quiet-button" onClick={refresh} disabled={loading}><span className="refresh-glyph" aria-hidden="true">↻</span>Refresh</button>}
@@ -123,7 +126,7 @@ export default function Dashboard() {
               <button className="quiet-button resolve-button" onClick={() => handleResolve(report.id)} disabled={resolvingId === report.id}>{resolvingId === report.id ? "Saving…" : "Resolve"}</button>
             </article>
           ))}</div>
-          <AgentPanel reports={reports} />
+          <AgentPanel reports={reports} accessToken={accessToken} />
         </section>
       </div>
     </main>

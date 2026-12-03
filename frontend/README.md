@@ -22,6 +22,12 @@ The vision service is not called directly by the browser: `POST /reports` is exp
 
 The current forecast service returns PM2.5 concentration in micrograms per cubic metre, not AQI. The chart labels the measurement as PM2.5.
 
+## Controller sign-in integration
+
+The citizen portal remains public. The Operations navigation now opens a controller sign-in screen and only renders the dashboard for a session whose role is `controller`. The frontend expects `POST /auth/login` at the main API base URL with JSON `{ "email": "...", "password": "..." }`; it expects `{ "access_token": "...", "user": { "role": "controller" } }` in response. It sends the access token as a Bearer token for Operations API calls and keeps the session in `sessionStorage` until the tab closes or the controller signs out.
+
+This frontend flow is not a security boundary by itself. The backend must validate tokens and enforce controller authorization on report listing, resolution, statistics, forecast, and agent endpoints. Agree on the login response, token expiry, and error response with the backend team before relying on this in a deployed environment. For production, prefer a Secure, HttpOnly cookie session over a token exposed to browser JavaScript.
+
 ## Commands
 
 - `npm run dev` starts the local development server.
