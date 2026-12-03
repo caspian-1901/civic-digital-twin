@@ -1,10 +1,12 @@
 from pathlib import Path
 import pickle
+from typing import Literal
+from services.forecast.aqi import forecast_aqi
 
 import numpy as np
 import pandas as pd
 import tensorflow as tf
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 
@@ -14,6 +16,11 @@ MODEL_PATH = BASE_DIR / "final_lstm_model.keras"
 SCALER_PATH = BASE_DIR / "final_pm25_scaler.pkl"
 DATA_PATH = BASE_DIR / "ward_hourly_observed.csv"
 FALLBACK_PATH = BASE_DIR / "ward_fallbacks.csv"
+
+RECENT_DATA_PATH = BASE_DIR / "recent_ward_hourly.csv"
+RECENT_FALLBACK_PATH = BASE_DIR / "recent_ward_fallbacks.csv"
+
+MAX_INPUT_AGE_HOURS = 24
 
 # BMC administrative ward IDs from the validated ward GeoJSON.
 WARD_ID_TO_NAME = {
@@ -55,6 +62,16 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[
+        "X-Ward-ID",
+        "X-Source-Ward",
+        "X-Proxy-Used",
+        "X-Input-End",
+        "X-Input-Age-Hours",
+        "X-Future-Hours",
+        "X-Forecast-Metric",
+        "X-Forecast-Source",
+    ],
 )
 
 
@@ -84,13 +101,37 @@ WARD_ID_TO_PROXY = dict(
     )
 )
 
-def latest_contiguous_24_hours(ward_name: str) -> pd.DataFrame:
+recent_observations = pd.read_csv(RECENT_DATA_PATH)
+
+recent_observations["datetime_utc"] = pd.to_datetime(
+    recent_observations["datetime_utc"],
+    utc=True,
+)
+
+recent_observations = recent_observations.sort_values(
+    ["ward_name", "datetime_utc"]
+).reset_index(drop=True)
+
+recent_fallbacks = pd.read_csv(RECENT_FALLBACK_PATH)
+
+RECENT_WARD_ID_TO_PROXY = dict(
+    zip(
+        recent_fallbacks["ward_id"].astype(int),
+        recent_fallbacks["proxy_ward_name"].astype(str),
+    )
+)
+
+
+def latest_contiguous_24_hours(
+    ward_name: str,
+    dataset: pd.DataFrame,
+) -> pd.DataFrame:
     """
     Return the most recent 24 consecutive hourly PM2.5 observations
     for the requested ward.
     """
-    ward_df = observations[
-        observations["ward_name"] == ward_name
+    ward_df = dataset[
+        dataset["ward_name"] == ward_name
     ].copy()
 
     if ward_df.empty:
@@ -130,8 +171,11 @@ def latest_contiguous_24_hours(ward_name: str) -> pd.DataFrame:
 
 @app.get("/forecast")
 def get_forecast(
+    response: Response,
     ward_id: int = Query(..., ge=1, le=24),
     hours: int = Query(48, ge=1, le=48),
+    metric: Literal["pm25", "aqi"] = Query("pm25"),
+    source: Literal["recent", "historical"] = Query("recent"),
 ):
     if ward_id not in WARD_ID_TO_NAME:
         raise HTTPException(
@@ -140,11 +184,35 @@ def get_forecast(
         )
 
     ward_name = WARD_ID_TO_NAME[ward_id]
-    source_ward_name = WARD_ID_TO_PROXY.get(
-    ward_id,
-    ward_name,
-)
-    latest_24 = latest_contiguous_24_hours(source_ward_name)
+    if source == "recent":
+        dataset = recent_observations
+        mapping = RECENT_WARD_ID_TO_PROXY
+    else:
+        dataset = observations
+        mapping = WARD_ID_TO_PROXY
+
+    source_ward_name = mapping.get(ward_id, ward_name)
+
+    latest_24 = latest_contiguous_24_hours(
+        source_ward_name,
+        dataset,
+    )
+
+    last_observed = latest_24["datetime_utc"].iloc[-1]
+
+    if source == "recent":
+        age_hours = (
+            pd.Timestamp.now(tz="UTC") - last_observed
+        ).total_seconds() / 3600
+
+        if age_hours > MAX_INPUT_AGE_HOURS or age_hours < 0:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Recent forecast input is unavailable or stale. "
+                    "Refresh observations before forecasting."
+                ),
+            )
 
     input_values = latest_24["pm25"].to_numpy(
         dtype=np.float32
@@ -172,7 +240,12 @@ def get_forecast(
     # PM2.5 cannot be negative.
     prediction = np.maximum(prediction, 0)
 
-    last_observed = latest_24["datetime_utc"].iloc[-1]
+
+    if metric == "aqi":
+        prediction = forecast_aqi(
+            input_values.reshape(-1),
+            prediction,
+        )
 
     result = []
 
@@ -185,5 +258,34 @@ def get_forecast(
                 "value": round(float(prediction[hour - 1]), 2),
             }
         )
+
+    now = pd.Timestamp.now(tz="UTC")
+
+    input_age = (
+        now - last_observed
+    ).total_seconds() / 3600
+
+    future_hours = sum(
+        pd.Timestamp(row["ts"]) > now
+        for row in result
+    )
+
+    response.headers["X-Ward-ID"] = str(ward_id)
+    response.headers["X-Source-Ward"] = source_ward_name
+    response.headers["X-Proxy-Used"] = str(
+        source_ward_name != ward_name
+    ).lower()
+
+    response.headers["X-Input-End"] = (
+        last_observed.isoformat()
+    )
+
+    response.headers["X-Input-Age-Hours"] = (
+        f"{input_age:.2f}"
+    )
+
+    response.headers["X-Future-Hours"] = str(future_hours)
+    response.headers["X-Forecast-Metric"] = metric
+    response.headers["X-Forecast-Source"] = source
 
     return result

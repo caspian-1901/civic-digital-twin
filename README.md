@@ -101,3 +101,132 @@ curl "http://localhost:8002/forecast?ward_id=14&hours=48"
   The default Docker configuration targets port 8001 on
   the host through host.docker.internal.
 
+
+## Updated Forecasting Pipeline
+
+The forecasting service supports recent OpenAQ observations
+and historical model inputs for all 24 Mumbai wards.
+
+### Forecast API
+
+Recent PM2.5 predictions:
+GET /forecast?ward_id=14&hours=48&metric=pm25
+
+Recent PM2.5-based AQI predictions:
+GET /forecast?ward_id=14&hours=48&metric=aqi
+
+Historical predictions:
+GET /forecast?ward_id=14&hours=48&source=historical
+
+Default metric: pm25
+Default source: recent
+
+The original JSON response structure is preserved.
+
+### Refreshing OpenAQ Data
+
+Install refresh dependencies:
+
+    python3.11 -m pip install -r services/forecast/requirements-refresh.txt
+
+Copy the environment template:
+
+    cp services/forecast/.env.example services/forecast/.env
+
+Set OPENAQ_API_KEY in the new .env file.
+Never commit actual API credentials.
+
+Refresh observations and geographical fallback mappings:
+
+    python3.11 -m services.forecast.refresh_recent_data
+
+Rebuild the forecasting service:
+
+    docker compose up -d --build forecast
+
+The refresh pipeline queries 45 known sensors, cleans
+measurements, aggregates station-level observations into
+ward-hourly observations, identifies continuous 24-hour
+input sequences, and recalculates geographical proxies.
+
+### Forecast Provenance
+
+The API provides the following HTTP response headers:
+
+- X-Ward-ID
+- X-Source-Ward
+- X-Proxy-Used
+- X-Input-End
+- X-Input-Age-Hours
+- X-Future-Hours
+- X-Forecast-Metric
+- X-Forecast-Source
+
+These headers identify the source observations, geographical
+proxy usage, input freshness and remaining future horizon.
+
+### Persistent Forecast Storage
+
+For existing databases, apply the forecast schema:
+
+    docker compose exec -T db psql -v ON_ERROR_STOP=1 -U civic -d civic < db/forecast_schema.sql
+
+New database installations include this table in db/schema.sql.
+
+Install database dependencies if required:
+
+    python3.11 -m pip install -r db/requirements.txt
+
+Backfill forecasts:
+
+    python3.11 -m services.forecast.backfill_predictions
+
+Each complete backfill stores 1,152 records:
+24 wards multiplied by 48 hourly predictions.
+
+Each record contains PM2.5, its AQI sub-index, forecast
+timestamp, input timestamp and source ward information.
+
+Repeating a backfill using the same input timestamps updates
+existing records without creating duplicates.
+
+### Model Evaluation
+
+| Evaluation | Persistence MAE | LSTM MAE | Error Reduction |
+|---|---:|---:|---:|
+| Micro | 7.6273 | 5.9373 | 22.16% |
+| Macro | 8.6916 | 6.7053 | 22.85% |
+
+MAE is measured in PM2.5 concentration (micrograms per cubic
+metre), not AQI units.
+
+### Verified Results
+
+- Forecast coverage: 24 of 24 wards.
+- PM2.5 predictions validated: 1,152.
+- AQI sub-index predictions validated: 1,152.
+- Persistent forecast records: 1,152.
+- Latest tested direct coverage: 13 wards.
+- Latest tested geographical proxy coverage: 11 wards.
+- Backfill duplicate prevention: passed.
+- Updated database schema compatibility: passed.
+
+### Known Limitations
+
+- AQI estimates represent the PM2.5 sub-index, not a complete
+  multi-pollutant AQI.
+- The severe AQI band uses a project-specific approximation.
+- Geographical proxy forecasts are estimates, not direct
+  measurements from the requested ward.
+- Direct and proxy coverage can change after each refresh.
+- Recent input older than 24 hours is rejected.
+- The 48-hour forecast horizon starts at the last observed
+  measurement, not the current time.
+- Consumers should filter elapsed timestamps when displaying
+  future predictions.
+- Data refresh and database backfill are manually triggered.
+- The forecasting API generates predictions on demand.
+- The sensor inventory is fixed until metadata is updated.
+- Full integration with vision, agent and frontend services
+  requires group-level testing.
+
