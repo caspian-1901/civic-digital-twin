@@ -46,7 +46,7 @@ export default function Dashboard() {
     return () => { cancelled = true; };
   }, []);
   useEffect(() => {
-    if (USE_MOCKS) return;
+    if (USE_MOCKS || selected?.ward_id == null) return;
     let cancelled = false;
     getForecast({ wardId: selected?.ward_id, hours: 48 })
       .then((data) => { if (!cancelled) { setForecast(data); setForecastError(""); } })
@@ -93,7 +93,9 @@ export default function Dashboard() {
           <Suspense fallback={<div className="chart-state">Loading map…</div>}><CityMap reports={reports} onSelect={setSelected} /></Suspense>
           <div className="forecast-heading"><div className="panel-title-group"><span className="section-index">02</span><div><h2>Air quality outlook</h2><p>{selected ? `Ward ${selected.ward_id} · next 48 hours` : USE_MOCKS ? "Sample city forecast · next 48 hours" : "Select a report to view its ward forecast"}</p></div></div><span className="forecast-unit">PM2.5 · µg/m³</span></div>
           {forecastError && <div className="notice error" role="alert">{forecastError}</div>}
-          <Suspense fallback={<div className="chart-state">Loading forecast chart…</div>}><ForecastChart data={forecast} /></Suspense>
+          {!USE_MOCKS && !selected
+            ? <div className="chart-state">Select a report or map marker to load its ward forecast.</div>
+            : <Suspense fallback={<div className="chart-state">Loading forecast chart…</div>}><ForecastChart data={forecast} /></Suspense>}
         </section>
         <section className="panel issues-panel" aria-label="Open civic issues">
           <div className="stats-section">
