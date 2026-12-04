@@ -126,7 +126,7 @@ export default function Dashboard({ accessToken }) {
               <button className="quiet-button resolve-button" onClick={() => handleResolve(report.id)} disabled={resolvingId === report.id}>{resolvingId === report.id ? "Saving…" : "Resolve"}</button>
             </article>
           ))}</div>
-          <AgentPanel reports={reports} accessToken={accessToken} />
+          <AgentPanel accessToken={accessToken} />
         </section>
       </div>
     </main>

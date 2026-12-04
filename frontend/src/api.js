@@ -14,6 +14,9 @@ async function request(url, options = {}, accessToken) {
     throw new Error("Could not reach the service. Check that it is running and CORS is enabled.");
   }
   if (!response.ok) {
+    if (accessToken && response.status === 401) {
+      window.dispatchEvent(new Event("civic-auth-expired"));
+    }
     const detail = await response.text();
     throw new Error(detail || `Request failed (${response.status})`);
   }
@@ -60,11 +63,9 @@ export function getForecast({ wardId, hours = 48, accessToken } = {}) {
   return request(`${FORECAST_BASE}/forecast?${query}`, {}, accessToken);
 }
 
-// CONTRACTS.md does not yet specify the request body for this endpoint.
-export function generateAgentPlan(payload = {}, accessToken) {
+// The Agent service fetches reports and forecasts itself, so this POST has no body.
+export function generateAgentPlan(accessToken) {
   return request(`${AGENT_BASE}/agent/plan`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
   }, accessToken);
 }

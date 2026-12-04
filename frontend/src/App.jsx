@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import CitizenForm from "./components/CitizenForm";
 import ControllerSignIn from "./components/ControllerSignIn";
 const Dashboard = lazy(() => import("./components/Dashboard"));
@@ -9,6 +9,16 @@ export default function App() {
     try { return JSON.parse(sessionStorage.getItem("civic-controller-session") || "null"); }
     catch { return null; }
   });
+
+  useEffect(() => {
+    function handleExpiredSession() {
+      sessionStorage.removeItem("civic-controller-session");
+      setSession(null);
+      setView("signin");
+    }
+    window.addEventListener("civic-auth-expired", handleExpiredSession);
+    return () => window.removeEventListener("civic-auth-expired", handleExpiredSession);
+  }, []);
 
   function handleSignedIn(nextSession) {
     sessionStorage.setItem("civic-controller-session", JSON.stringify(nextSession));
