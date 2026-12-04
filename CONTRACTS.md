@@ -2,6 +2,43 @@
 
 All services return JSON. Field names below are exact — do not rename.
 
+## Authentication
+
+POST /auth/login (port 8000)
+
+Request: JSON containing email and password.
+Response: access_token and user.role.
+
+Passwords are hashed using Argon2id.
+No public controller registration is available.
+
+Protected endpoints:
+- GET /reports
+- POST /reports/{id}/resolve
+- GET /stats/response-times
+- GET /forecast
+- POST /agent/plan
+
+Authorization: Bearer <access_token>
+
+JWT configuration:
+- Algorithm: HS256
+- Environment variable: JWT_SECRET
+- Expiry: 60 minutes
+- Issuer: civic-digital-twin
+- Audience: civic-controller
+- Claims: sub, role, iat, exp, iss, aud
+- Required role: controller
+
+Invalid, missing or expired tokens return 401.
+Insufficient permissions return 403.
+
+Citizen POST /reports, login and health are public.
+
+Vision uses a separate VISION_SERVICE_TOKEN.
+Agent must validate and forward the controller JWT.
+Vision and Agent enforcement require integration testing.
+
 ## Main API (Person 1) — port 8000
 
 ### POST /reports
@@ -56,13 +93,12 @@ Request: multipart/form-data — `image` (file)
 
 ## Notes
 
-CORS must be enabled on every FastAPI service from day 1, or the frontend
-cannot call anything:
-```python
-from fastapi.middleware.cors import CORSMiddleware
-app.add_middleware(CORSMiddleware, allow_origins=["*"],
-                   allow_methods=["*"], allow_headers=["*"])
-```
+CORS configuration:
+- Origins: http://localhost:5173
+  and http://127.0.0.1:5173
+- Methods: GET, POST, OPTIONS
+- Headers: Authorization, Content-Type
+- Expose forecast provenance headers.
 
 Severity buckets: bbox_area/image_area below 0.05 low, 0.05–0.15 medium,
 above 0.15 high. Confidence below 0.4 returns `class: "none"`.
