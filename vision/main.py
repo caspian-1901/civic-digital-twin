@@ -1,11 +1,20 @@
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from ultralytics import YOLO
 from PIL import Image
 import io
 import os
 
 app = FastAPI(title="Civic Digital Twin - Vision API")
+
+# Allow communication with the frontend and other services
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Load the trained YOLO model
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,26 +35,40 @@ CLASS_NAMES = {
 
 @app.get("/")
 def home():
-    return {"message": "Civic Digital Twin Vision API is running"}
+    return {
+        "message": "Civic Digital Twin Vision API is running"
+    }
 
 
 @app.post("/detect")
-async def detect(file: UploadFile = File(...)):
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Please upload a valid image")
+async def detect(image: UploadFile = File(...)):
 
-    image_bytes = await file.read()
+    # Validate uploaded file
+    if not image.content_type or not image.content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a valid image"
+        )
 
+    image_bytes = await image.read()
+
+    # Convert uploaded file into a PIL image
     try:
-        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        pil_image = Image.open(
+            io.BytesIO(image_bytes)
+        ).convert("RGB")
     except Exception:
-        raise HTTPException(status_code=400, detail="Invalid image file")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid image file"
+        )
 
-    image_width, image_height = image.size
+    image_width, image_height = pil_image.size
     image_area = image_width * image_height
 
+    # Run YOLO detection
     results = model.predict(
-        source=image,
+        source=pil_image,
         imgsz=IMAGE_SIZE,
         conf=CONFIDENCE_THRESHOLD,
         verbose=False
@@ -55,6 +78,7 @@ async def detect(file: UploadFile = File(...)):
 
     for result in results:
         for box in result.boxes:
+
             class_id = int(box.cls[0])
             confidence = float(box.conf[0])
 
@@ -66,6 +90,7 @@ async def detect(file: UploadFile = File(...)):
             bbox_area = max(0, x2 - x1) * max(0, y2 - y1)
             area_ratio = bbox_area / image_area
 
+            # Determine severity based on bounding-box area
             if area_ratio < 0.05:
                 severity = "low"
             elif area_ratio <= 0.15:
@@ -78,32 +103,24 @@ async def detect(file: UploadFile = File(...)):
                 "confidence": round(confidence, 4),
                 "bbox_area": round(bbox_area, 2),
                 "image_area": image_area,
-                "severity": severity,
-                "bbox": [
-                    round(x1, 2),
-                    round(y1, 2),
-                    round(x2, 2),
-                    round(y2, 2)
-                ]
+                "severity": severity
             })
 
+    # Return the contract's no-detection response
     if not detections:
         return {
             "class": "none",
             "confidence": 0.0,
             "bbox_area": 0,
             "image_area": image_area,
-            "severity": "none",
-            "detections": []
+            "severity": "none"
         }
 
-    # Return the highest-confidence detection as the primary result
+    # Select the detection with the highest confidence
     primary_detection = max(
         detections,
         key=lambda detection: detection["confidence"]
     )
 
-    return {
-        **primary_detection,
-        "detections": detections
-    }
+    # Return only the five fields required by CONTRACTS.md
+    return primary_detection
