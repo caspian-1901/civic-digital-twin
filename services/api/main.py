@@ -1,7 +1,10 @@
 import os
-from fastapi import FastAPI, Query, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, Query, UploadFile, File, Form, HTTPException, Depends
 import httpx
 from fastapi.middleware.cors import CORSMiddleware
+
+from services.api.auth_routes import router as auth_router
+from services.shared.auth import require_controller
 
 from services.api.db import (
     get_reports,
@@ -16,12 +19,17 @@ app = FastAPI(
     version="1.0.0",
 )
 
+app.include_router(auth_router)
+
 # Required by CONTRACTS.md
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 @app.get("/health")
@@ -29,7 +37,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/reports")
+@app.get("/reports", dependencies=[Depends(require_controller)])
 def list_reports(
     resolved: bool = Query(default=False)
 ):
@@ -42,12 +50,23 @@ async def submit_report(
     lng: float = Form(...),
 ):
     # 1. Send image to the Vision service
+    vision_token = os.getenv("VISION_SERVICE_TOKEN", "")
+
+    if not vision_token:
+        raise HTTPException(
+            status_code=503,
+            detail="Vision service authentication is not configured",
+        )
+
     image_bytes = await image.read()
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(
                 os.getenv("VISION_URL", "http://localhost:8001/detect"),
+                headers={
+                    "Authorization": f"Bearer {vision_token}",
+                },
                 files={
                     "image": (
                         image.filename,
@@ -59,10 +78,10 @@ async def submit_report(
             response.raise_for_status()
             detection = response.json()
 
-    except httpx.HTTPError as exc:
+    except httpx.HTTPError:
         raise HTTPException(
             status_code=503,
-            detail=f"Vision service unavailable: {exc}",
+            detail="Vision service unavailable",
         )
 
     issue_class = detection.get("class")
@@ -131,7 +150,7 @@ async def submit_report(
 from services.api.db import resolve_report
 
 
-@app.post("/reports/{id}/resolve")
+@app.post("/reports/{id}/resolve", dependencies=[Depends(require_controller)])
 def resolve_issue(id: int):
     result = resolve_report(id)
 
@@ -147,6 +166,6 @@ def resolve_issue(id: int):
 from services.api.db import get_response_times
 
 
-@app.get("/stats/response-times")
+@app.get("/stats/response-times", dependencies=[Depends(require_controller)])
 def response_time_stats():
     return get_response_times()

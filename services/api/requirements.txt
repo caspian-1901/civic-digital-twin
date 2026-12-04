@@ -3,3 +3,6 @@ uvicorn[standard]
 psycopg[binary]
 python-multipart
 httpx
+
+argon2-cffi
+PyJWT>=2.10,<3

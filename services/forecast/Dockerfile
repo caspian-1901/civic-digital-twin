@@ -15,6 +15,8 @@ COPY services/forecast/ward_fallbacks.csv /app/services/forecast/
 COPY services/forecast/recent_ward_hourly.csv /app/services/forecast/
 COPY services/forecast/recent_ward_fallbacks.csv /app/services/forecast/
 
+COPY services/shared /app/services/shared
+
 EXPOSE 8002
 
 CMD ["python", "-m", "uvicorn", "services.forecast.main:app", "--host", "0.0.0.0", "--port", "8002"]

@@ -2,7 +2,9 @@ import os
 import math
 import json
 from datetime import datetime, timedelta
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+from getpass import getpass
 
 import psycopg
 
@@ -17,14 +19,65 @@ FORECAST_URL = os.getenv(
 )
 
 
-def fetch_forecast(ward_id, metric):
+LOGIN_URL = os.getenv(
+    "LOGIN_URL",
+    "http://localhost:8000/auth/login",
+)
+
+
+def authenticate():
+    email = input("Controller email: ").strip().lower()
+    password = getpass("Controller password: ")
+
+    request = Request(
+        LOGIN_URL,
+        data=json.dumps({
+            "email": email,
+            "password": password,
+        }).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=30) as response:
+            result = json.load(response)
+
+    except HTTPError as exc:
+        raise SystemExit(
+            f"Authentication failed (HTTP {exc.code})."
+        ) from None
+
+    except URLError:
+        raise SystemExit(
+            "Unable to reach the Main API."
+        ) from None
+
+    token = result.get("access_token")
+
+    if not token or result.get("user", {}).get("role") != "controller":
+        raise SystemExit("Invalid authentication response.")
+
+    print("PASS: Controller authenticated", flush=True)
+
+    return token
+
+
+def fetch_forecast(ward_id, metric, access_token):
 
     url = (
         f"{FORECAST_URL}?ward_id={ward_id}"
         f"&hours=48&metric={metric}&source=recent"
     )
 
-    with urlopen(url, timeout=60) as response:
+    request = Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {access_token}"
+        },
+    )
+
+    with urlopen(request, timeout=60) as response:
         data = json.load(response)
         headers = dict(
             (key.lower(), value)
@@ -45,6 +98,8 @@ def fetch_forecast(ward_id, metric):
     return data, headers
 
 
+access_token = authenticate()
+
 rows = []
 
 with psycopg.connect(DATABASE_URL) as conn:
@@ -63,11 +118,11 @@ with psycopg.connect(DATABASE_URL) as conn:
         for ward_id in range(1, 25):
 
             pm25, pm_headers = fetch_forecast(
-                ward_id, "pm25"
+                ward_id, "pm25", access_token
             )
 
             aqi, aqi_headers = fetch_forecast(
-                ward_id, "aqi"
+                ward_id, "aqi", access_token
             )
 
             for key in [

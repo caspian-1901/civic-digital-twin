@@ -2,11 +2,12 @@ from pathlib import Path
 import pickle
 from typing import Literal
 from services.forecast.aqi import forecast_aqi
+from services.shared.auth import require_controller
 
 import numpy as np
 import pandas as pd
 import tensorflow as tf
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Response, Depends
 from fastapi.middleware.cors import CORSMiddleware
 
 
@@ -59,9 +60,12 @@ app = FastAPI(
 # Required by CONTRACTS.md
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
     expose_headers=[
         "X-Ward-ID",
         "X-Source-Ward",
@@ -169,7 +173,7 @@ def latest_contiguous_24_hours(
     return latest_run.tail(24).copy()
 
 
-@app.get("/forecast")
+@app.get("/forecast", dependencies=[Depends(require_controller)])
 def get_forecast(
     response: Response,
     ward_id: int = Query(..., ge=1, le=24),
