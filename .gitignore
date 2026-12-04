@@ -22,3 +22,6 @@ weights/
 Thumbs.db
 # Local virtual environments
 venv/
+
+# Trained model weights
+models/
