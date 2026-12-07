@@ -1,12 +1,57 @@
 
+import hmac
+
+from fastapi import Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
+from pathlib import Path
+
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from ultralytics import YOLO
 from PIL import Image
+from dotenv import load_dotenv
+
 import io
 import os
 
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
 app = FastAPI(title="Civic Digital Twin - Vision API")
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def verify_vision_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(
+        bearer_scheme
+    ),
+):
+    expected_token = os.getenv("VISION_SERVICE_TOKEN", "")
+
+    if not expected_token or credentials is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid service token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid service token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not hmac.compare_digest(
+        credentials.credentials,
+        expected_token
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid service token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 # Allow communication with the frontend and other services
 app.add_middleware(
@@ -41,7 +86,12 @@ def home():
 
 
 @app.post("/detect")
-async def detect(image: UploadFile = File(...)):
+async def detect(
+    image: UploadFile = File(...),
+    credentials: HTTPAuthorizationCredentials | None = Depends(
+        verify_vision_token
+    ),
+):
 
     # Validate uploaded file
     if not image.content_type or not image.content_type.startswith("image/"):
