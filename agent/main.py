@@ -140,33 +140,48 @@ async def fetch_unresolved_reports(token: str):
 async def fetch_ward_forecast(token: str, ward_id: int):
     import httpx
 
-    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
-        response = await client.get(
-            f"{FORECAST_API_URL}/forecast",
-            params={
-                "ward_id": ward_id,
-                "hours": 48,
-                "metric": "aqi",
-            },
-            headers=get_auth_headers(token),
-        )
+    try:
+        async with httpx.AsyncClient(
+            timeout=REQUEST_TIMEOUT
+        ) as client:
+            response = await client.get(
+                f"{FORECAST_API_URL}/forecast",
+                params={
+                    "ward_id": ward_id,
+                    "hours": 48,
+                    "metric": "aqi",
+                },
+                headers=get_auth_headers(token),
+            )
 
-        if response.status_code == 503:
-            return None
+    except httpx.TimeoutException:
+        raise HTTPException(
+            status_code=504,
+            detail="Forecast API request timed out",
+        ) from None
 
-        if response.status_code in (401, 403):
-            raise HTTPException(
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=503,
+            detail="Forecast API is unavailable",
+        ) from None
+
+    if response.status_code == 503:
+        return None
+
+    if response.status_code in (401, 403):
+        raise HTTPException(
             status_code=response.status_code,
             detail="Forecast API authentication failed",
         )
 
-        if response.status_code >= 400:
-            raise HTTPException(
+    if response.status_code >= 400:
+        raise HTTPException(
             status_code=502,
             detail="Forecast API returned an error",
         )
 
-        return response.json()
+    return response.json()
 
 def group_reports(reports: list):
     grouped = {}
