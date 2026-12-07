@@ -65,6 +65,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"],
 ```
 
 Severity buckets: bbox_area/image_area below 0.05 low, 0.05–0.15 medium,
-above 0.15 high. Confidence below 0.4 returns `class: "none"`.
+above 0.15 high. Confidence below 0.20 returns `class: "none"`;
+detections at or above 0.20 may be returned.
 
 Any change to these shapes must be agreed by the whole group first.
