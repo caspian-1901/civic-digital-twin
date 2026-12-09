@@ -8,9 +8,16 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="Civic Digital Twin - Agent API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # URLs of the other backend services
 MAIN_API_URL = os.getenv(
@@ -219,7 +226,21 @@ def group_reports(reports: list):
 
     return list(grouped.values())
 
-def calculate_priority_score(group: dict):
+def calculate_aqi_boost(peak_aqi):
+    if peak_aqi is None:
+        return 0
+
+    if peak_aqi > 400:
+        return 1.5
+    elif peak_aqi > 300:
+        return 1.0
+    elif peak_aqi > 200:
+        return 0.5
+
+    return 0
+
+
+def calculate_priority_score(group: dict, peak_aqi=None):
     severity_scores = {
         "low": 1,
         "medium": 2,
@@ -228,8 +249,9 @@ def calculate_priority_score(group: dict):
 
     severity_score = severity_scores.get(group["severity"], 0)
     report_score = min(group["total_reports"], 10) // 2
+    aqi_boost = calculate_aqi_boost(peak_aqi)
 
-    return severity_score + report_score
+    return severity_score + report_score + aqi_boost
 
 def get_recommended_action(issue: str):
     actions = {
@@ -274,7 +296,7 @@ def create_action_plan(grouped_reports: list, forecasts: dict):
         plan.append({
             "ward": f"Ward {ward_id}",
             "issue": issue,
-            "priority": calculate_priority_score(group),
+            "priority": calculate_priority_score(group, peak_aqi),
             "action": get_recommended_action(issue),
             "justification": justification,
         })
