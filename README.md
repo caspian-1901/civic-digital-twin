@@ -1,142 +1,348 @@
 # AI Digital Twin for Smart Cities
 
-Closed-loop urban digital twin combining citizen civic-issue reporting,
-air-quality forecasting, and an agentic decision layer.
+A closed-loop urban digital twin combining citizen civic-issue
+reporting, computer vision, ward-level air-quality forecasting,
+and AI-assisted municipal action planning.
 
-## Team and branches
-| Person | Area | Branch |
+The platform enables municipal authorities to identify civic
+issues, assess severity, monitor environmental conditions,
+prioritise interventions, and record resolution outcomes.
+
+## 1. Team Responsibilities
+
+| Person | Responsibility | Branch |
 |---|---|---|
-| 1 | Backend, database, forecasting | `feat/backend` |
-| 2 | Vision, deduplication, agent | `feat/models` |
-| 3 | Frontend | `feat/frontend` |
-| 4 | Report, QA | `docs/report` |
+| 1 | Backend, database, forecasting and authentication | feat/backend, feat/auth |
+| 2 | Vision, deduplication and Agent | feat/models |
+| 3 | Frontend | feat/frontend |
+| 4 | Documentation and QA | docs/report |
 
-## Python version
-Use 3.11. Not 3.13 — torch and ultralytics have wheel availability issues.
+## 2. Technology Stack
 
-## Ports
-| Service | Port |
-|---|---|
-| API + DB | 8000 |
-| Vision | 8001 |
-| Forecast | 8002 |
-| Agent | 8003 |
-| Frontend | 5173 |
+- Python 3.11 and FastAPI
+- PostgreSQL 16 and PostGIS 3.4
+- YOLO11n, Ultralytics and PyTorch
+- TensorFlow and LSTM forecasting
+- OpenAQ environmental observations
+- Google Gemini API
+- React, Vite and Leaflet
+- JWT authentication and Argon2id password hashing
+- Docker Compose
+- Git and GitHub
 
-## Setup
-### Backend, Database and Forecast Setup
+## 3. Service Architecture
 
-Prerequisites:
+| Service | Port | Responsibility |
+|---|---:|---|
+| Backend API | 8000 | Reports, authentication and resolution |
+| Vision API | 8001 | Image detection and severity estimation |
+| Forecast API | 8002 | PM2.5 and AQI sub-index forecasting |
+| Agent API | 8003 | Prioritisation and action planning |
+| Frontend | 5173 | Citizen portal and controller dashboard |
+| PostgreSQL | 5432 | Persistent geospatial database |
+
+### Application Workflow
+
+1. Citizens submit photographs and geographical coordinates.
+2. The Vision service detects the civic issue and severity.
+3. The backend identifies the corresponding Mumbai ward.
+4. Nearby unresolved reports of the same class are consolidated.
+5. Controllers review reports and environmental forecasts.
+6. The Agent generates prioritised municipal recommendations.
+7. Controllers resolve reports.
+8. Resolution outcomes and response times are stored.
+
+## 4. Project Structure
+
+    civic-digital-twin/
+    ├── agent/
+    ├── vision/
+    ├── models/
+    │   └── best.pt
+    ├── db/
+    ├── services/
+    │   ├── api/
+    │   ├── forecast/
+    │   └── shared/
+    ├── frontend/
+    ├── docker-compose.yml
+    ├── .env.example
+    ├── AUTH_SETUP.md
+    ├── CONTRACTS.md
+    └── README.md
+
+YOLO model weights are distributed separately and are not
+committed to Git.
+
+## 5. Prerequisites
+
 - Python 3.11
-- Docker Desktop
+- Node.js 22 and npm
+- Docker Desktop with Docker Compose
 - Git
+- Trained YOLO weights: best.pt
+- OpenAQ API key for refreshing environmental observations
+- Gemini API key for optional LLM enhancement
 
-Run the following commands from the repository root.
+Clone the repository:
 
-#### 1. Start the services
+    git clone https://github.com/caspian-1901/civic-digital-twin.git
+    cd civic-digital-twin
 
-```bash
-docker compose up -d --build
-```
+The following setup commands use macOS/Linux shell syntax.
 
-#### 2. Install database initialization dependencies
+Windows users can create Python environments using
+py -3.11 -m venv and activate them through the corresponding
+Scripts/Activate.ps1 file.
 
-```bash
-python3.11 -m pip install -r db/requirements.txt
-```
+## 6. Environment Configuration
 
-#### 3. Load Mumbai ward boundaries
+Create a root .env file using .env.example.
 
-```bash
-python3.11 db/load_wards.py
-```
+    cp .env.example .env
+
+Generate two distinct random secrets using:
+
+    python3.11 -c "import secrets; print(secrets.token_hex(32))"
+
+Run the command twice and assign separate values to
+JWT_SECRET and VISION_SERVICE_TOKEN.
+
+Required configuration:
+
+    JWT_SECRET=
+    VISION_SERVICE_TOKEN=
+
+Optional configuration:
+
+    GEMINI_API_KEY=
+    GEMINI_MODEL=
+
+The Gemini model must be supported by the configured API key.
+Leave optional Gemini settings unset when using deterministic
+fallback planning.
+
+Never commit actual credentials or share authentication tokens.
+
+## 7. Backend and Database Setup
+
+Start Docker Desktop and run:
+
+    docker compose up -d --build
+
+Install database initialization dependencies:
+
+    python3.11 -m pip install -r db/requirements.txt
+
+Load Mumbai ward boundaries:
+
+    python3.11 db/load_wards.py
 
 This loads all 24 Mumbai administrative wards.
-The script can be safely rerun without deleting existing reports.
+The loader supports repeated execution without deleting reports.
 
-#### 4. Generate demonstration data
+Optional demonstration data:
 
-```bash
-python3.11 -m db.seed
-```
+    python3.11 -m db.seed
 
-This creates 50 synthetic civic reports across all 24 wards,
-including 35 unresolved and 15 resolved reports.
+The seed script generates 50 synthetic reports:
+35 unresolved and 15 resolved.
 
-#### 5. Verify the services
+Existing synthetic records prevent repeated seeding during
+normal sequential execution.
 
-```bash
-curl http://localhost:8000/health
-curl "http://localhost:8000/reports?resolved=false"
-curl http://localhost:8000/stats/response-times
-curl "http://localhost:8002/forecast?ward_id=14&hours=48"
-```
+Synthetic reports are demonstration data, not actual municipal
+incident records.
 
-#### Forecasting Model
+### Existing Database Migrations
 
-- Architecture: LSTM
-- Input window: 24 hours
-- Forecast horizon: 48 hours
-- Ward coverage: 24/24 using direct observations or proxy wards
+For databases created before authentication and forecast
+persistence were introduced, apply the following migrations:
+
+    docker compose exec -T db psql -v ON_ERROR_STOP=1 -U civic -d civic < db/auth_schema.sql
+
+    docker compose exec -T db psql -v ON_ERROR_STOP=1 -U civic -d civic < db/forecast_schema.sql
+
+Fresh database installations include these tables in schema.sql.
+
+### Controller Account
+
+Create a controller account interactively:
+
+    docker compose exec api python -m services.api.create_controller
+
+Use a password of at least 12 characters.
+
+Citizen submissions are public.
+Operations, report retrieval, resolution, statistics, forecasts
+and Agent planning require controller authentication.
+
+### Backend Health Check
+
+    curl http://localhost:8000/health
+
+Interactive API documentation:
+
+    http://localhost:8000/docs
+
+Protected endpoints require a valid controller JWT.
+
+See AUTH_SETUP.md and CONTRACTS.md for additional details.
+
+## 8. Vision Service
+
+The Vision service detects three civic issue categories:
+
+- Garbage
+- Potholes
+- Waterlogging
+
+### Model Configuration
+
+| Parameter | Value |
+|---|---|
+| Architecture | YOLO11n |
+| Image size | 640 |
+| Confidence threshold | 0.20 |
+| Number of classes | 3 |
+
+Severity is estimated from the detected bounding-box area
+relative to the image area.
+
+| Bounding-box area ratio | Severity |
+|---|---|
+| Below 0.05 | Low |
+| 0.05 to 0.15 | Medium |
+| Above 0.15 | High |
+
+This is an image-based severity heuristic, not an engineering
+assessment of physical damage.
+
+### Model Weights
+
+Obtain the trained best.pt file from the team model owner.
+
+    mkdir -p models
+
+Place the file at:
+
+    models/best.pt
+
+### Installation and Startup
+
+In a separate terminal, from the repository root:
+
+    python3.11 -m venv vision/.venv
+    vision/.venv/bin/python -m pip install -r vision/requirements.txt
+
+    cd vision
+    .venv/bin/python -m uvicorn main:app --host 0.0.0.0 --port 8001
+
+Binding to 0.0.0.0 allows the Docker-hosted backend to reach
+the Vision service in the tested Docker Desktop configuration.
+
+The backend uses:
+
+    http://host.docker.internal:8001/detect
+
+This URL can be overridden using VISION_URL.
+
+Vision API documentation:
+
+    http://localhost:8001/docs
+
+POST /detect accepts an image multipart field named image
+and requires a Bearer token matching VISION_SERVICE_TOKEN.
+
+The highest-confidence supported detection is returned.
+
+### Vision Smoke Testing
+
+| Test image | Detection | Confidence |
+|---|---|---:|
+| Garbage | Garbage | 92.99% |
+| Waterlogging | Waterlogging | 72.11% |
+| Pothole 1 | Pothole | 84.92% |
+| Pothole 2 | Pothole | 91.96% |
+| Pothole 3 | Pothole | 67.32% |
+
+All three supported classes were successfully demonstrated.
+
+These values are individual detection confidence scores,
+not overall model accuracy.
+
+An additional mixed-issue image produced an inconclusive
+classification result.
+
+Formal model evaluation and dataset split details are
+maintained by the Vision model owner.
+
+## 9. Air-Quality Forecasting
+
+The forecasting service uses OpenAQ PM2.5 observations
+and an LSTM model to generate ward-level predictions.
+
+### Model Configuration
+
+- Two LSTM layers with 64 hidden units
+- Input window: 24 hourly observations
+- Forecast horizon: 48 hourly predictions
+- Adam optimiser with learning rate 0.001
+- MAE loss
+- Early stopping with patience 10
 - Chronological training and testing split
-- Model and scaler included in the repository
+- Trained model and scaler included in the repository
+
+### Model Evaluation
 
 | Evaluation | Persistence MAE | LSTM MAE | Error reduction |
 |---|---:|---:|---:|
 | Micro-average | 7.6273 | 5.9373 | 22.16% |
 | Macro-average | 8.6916 | 6.7053 | 22.85% |
 
-#### Current Limitations
-
-- Forecast values represent PM2.5 concentration in micrograms
-  per cubic metre, not a converted AQI index.
-- Forecast timestamps are based on the latest available
-  historical observations rather than live measurements.
-- Wards without sufficient observations use proxy wards.
-- Forecasts are generated on demand; persisted forecast
-  backfilling is not yet implemented.
-- Citizen image submission requires the Vision service.
-- Full end-to-end team integration remains to be verified.
-- The Vision service URL can be configured using VISION_URL.
-  The default Docker configuration targets port 8001 on
-  the host through host.docker.internal.
-
-
-## Updated Forecasting Pipeline
-
-The forecasting service supports recent OpenAQ observations
-and historical model inputs for all 24 Mumbai wards.
+MAE is measured in PM2.5 concentration in micrograms per
+cubic metre. Error reduction is not classification accuracy
+or AQI prediction accuracy.
 
 ### Forecast API
 
 Recent PM2.5 predictions:
-GET /forecast?ward_id=14&hours=48&metric=pm25
+
+    GET /forecast?ward_id=14&hours=48&metric=pm25
 
 Recent PM2.5-based AQI predictions:
-GET /forecast?ward_id=14&hours=48&metric=aqi
 
-Historical predictions:
-GET /forecast?ward_id=14&hours=48&source=historical
+    GET /forecast?ward_id=14&hours=48&metric=aqi
+
+Historical demonstration predictions:
+
+    GET /forecast?ward_id=14&hours=48&source=historical
 
 Default metric: pm25
 Default source: recent
 
-The original JSON response structure is preserved.
+All forecast requests require a controller JWT.
 
-### Refreshing OpenAQ Data
+AQI estimates use a rolling 24-hour PM2.5 average and
+CPCB-based concentration breakpoints. The severe band
+uses a project-specific approximation.
 
-Install refresh dependencies:
+The output is a PM2.5 sub-index, not a complete
+multi-pollutant AQI.
+
+### Refreshing OpenAQ Observations
+
+From the repository root:
 
     python3.11 -m pip install -r services/forecast/requirements-refresh.txt
 
-Copy the environment template:
+Create the forecast environment file if it does not exist:
 
     cp services/forecast/.env.example services/forecast/.env
 
-Set OPENAQ_API_KEY in the new .env file.
-Never commit actual API credentials.
+Set OPENAQ_API_KEY in that file.
 
-Refresh observations and geographical fallback mappings:
+Refresh observations and proxy mappings:
 
     python3.11 -m services.forecast.refresh_recent_data
 
@@ -145,13 +351,15 @@ Rebuild the forecasting service:
     docker compose up -d --build forecast
 
 The refresh pipeline queries 45 known sensors, cleans
-measurements, aggregates station-level observations into
-ward-hourly observations, identifies continuous 24-hour
-input sequences, and recalculates geographical proxies.
+measurements, aggregates observations into ward-hourly
+records, identifies continuous 24-hour input sequences,
+and recalculates geographical proxy mappings.
+
+Recent observations older than 24 hours are rejected.
 
 ### Forecast Provenance
 
-The API provides the following HTTP response headers:
+The API exposes the following response headers:
 
 - X-Ward-ID
 - X-Source-Ward
@@ -162,24 +370,16 @@ The API provides the following HTTP response headers:
 - X-Forecast-Metric
 - X-Forecast-Source
 
-These headers identify the source observations, geographical
-proxy usage, input freshness and remaining future horizon.
+These identify the source ward, proxy usage, input freshness,
+forecast metric and remaining future horizon.
 
 ### Persistent Forecast Storage
 
-For existing databases, apply the forecast schema:
-
-    docker compose exec -T db psql -v ON_ERROR_STOP=1 -U civic -d civic < db/forecast_schema.sql
-
-New database installations include this table in db/schema.sql.
-
-Install database dependencies if required:
-
-    python3.11 -m pip install -r db/requirements.txt
-
-Backfill forecasts:
+Run from the repository root:
 
     python3.11 -m services.forecast.backfill_predictions
+
+Enter controller credentials when prompted.
 
 Each complete backfill stores 1,152 records:
 24 wards multiplied by 48 hourly predictions.
@@ -187,46 +387,215 @@ Each complete backfill stores 1,152 records:
 Each record contains PM2.5, its AQI sub-index, forecast
 timestamp, input timestamp and source ward information.
 
-Repeating a backfill using the same input timestamps updates
+Repeated backfills for the same input timestamps update
 existing records without creating duplicates.
 
-### Model Evaluation
+The forecasting API generates predictions on demand.
+Stored predictions support historical analysis and auditing.
 
-| Evaluation | Persistence MAE | LSTM MAE | Error Reduction |
-|---|---:|---:|---:|
-| Micro | 7.6273 | 5.9373 | 22.16% |
-| Macro | 8.6916 | 6.7053 | 22.85% |
+### Verified Forecast Results
 
-MAE is measured in PM2.5 concentration (micrograms per cubic
-metre), not AQI units.
+- Forecast coverage: 24 of 24 wards using direct or proxy inputs.
+- Predictions per complete snapshot: 1,152.
+- Stored forecast records in the tested database: 4,608.
+- December 9 tested snapshot: 1 direct ward and 23 proxy wards.
+- December 8 tested snapshot: 13 direct wards and 11 proxy wards.
+- Backfill duplicate prevention: verified.
 
-### Verified Results
+Direct observation coverage varies with data availability.
 
-- Forecast coverage: 24 of 24 wards.
-- PM2.5 predictions validated: 1,152.
-- AQI sub-index predictions validated: 1,152.
-- Persistent forecast records: 1,152.
-- Latest tested direct coverage: 13 wards.
-- Latest tested geographical proxy coverage: 11 wards.
-- Backfill duplicate prevention: passed.
-- Updated database schema compatibility: passed.
+The forecast horizon starts at the latest input observation,
+not necessarily the current time.
 
-### Known Limitations
+## 10. Agent Service
 
-- AQI estimates represent the PM2.5 sub-index, not a complete
-  multi-pollutant AQI.
-- The severe AQI band uses a project-specific approximation.
-- Geographical proxy forecasts are estimates, not direct
+The Agent retrieves unresolved reports, groups them by ward
+and issue category, calculates priorities, and produces
+municipal action recommendations.
+
+Priority scoring considers:
+
+- Issue severity
+- Number of corroborating reports
+- Environmental forecast conditions
+
+AQI boost thresholds:
+
+| Peak AQI | Boost |
+|---|---:|
+| Above 200 | 0.5 |
+| Above 300 | 1.0 |
+| Above 400 | 1.5 |
+
+Municipal action mapping:
+
+| Issue | Responsible department |
+|---|---|
+| Garbage | Municipal sanitation |
+| Pothole | Public Works Department |
+| Waterlogging | Drainage response |
+
+### Installation and Startup
+
+In a separate terminal, from the repository root:
+
+    python3.11 -m venv agent/.venv
+    agent/.venv/bin/python -m pip install -r agent/requirements.txt
+
+    cd agent
+    .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8003
+
+Default service URLs:
+
+    MAIN_API_URL=http://127.0.0.1:8000
+    FORECAST_API_URL=http://127.0.0.1:8002
+
+Agent API documentation:
+
+    http://localhost:8003/docs
+
+The POST /agent/plan endpoint requires a controller JWT.
+
+### Gemini Integration
+
+Gemini optionally enhances action descriptions and
+justifications without replacing deterministic priority scores.
+
+Configuration uses GEMINI_API_KEY and GEMINI_MODEL.
+
+The deterministic action plan remains available when Gemini
+is unavailable, times out or returns an invalid response.
+
+### Pending Final Agent Verification
+
+- Restrict AQI prioritisation to environmentally relevant issues.
+- Exclude elapsed forecast timestamps from priority calculations.
+- Include source ward and proxy information in recommendations.
+- Confirm the final supported Gemini model.
+- Independently verify successful Gemini enhancement.
+
+Deterministic fallback planning and frontend recommendation
+rendering have passed baseline integration testing.
+
+## 11. Frontend
+
+The frontend provides a public citizen portal and a protected
+controller Operations dashboard.
+
+Features include:
+
+- Image upload and geolocation
+- Civic report submission
+- Interactive Mumbai ward map
+- Report filtering
+- PM2.5 forecast visualisation
+- Municipal action recommendations
+- Report resolution
+- Ward-level response statistics
+- Controller sign-in and sign-out
+
+### Installation and Startup
+
+In a separate terminal, from the repository root:
+
+    cd frontend
+    npm install
+    VITE_USE_MOCKS=false npm run dev
+
+Open:
+
+    http://localhost:5173
+
+Use frontend/.env.example as the configuration reference.
+
+Mock mode must be disabled for integrated testing.
+
+### Production Build
+
+    npm run build
+
+The production build completed successfully during
+integration testing.
+
+## 12. Integration Verification
+
+| Integration check | Baseline result |
+|---|---|
+| Backend and database startup | Passed |
+| Mumbai ward loading | Passed |
+| Controller authentication | Passed |
+| Protected endpoint authentication | Passed |
+| Vision service authentication | Passed |
+| Invalid image rejection | Passed |
+| Three supported detection classes | Passed |
+| Citizen submission and ward mapping | Passed |
+| Duplicate report consolidation | Passed |
+| PostgreSQL report persistence | Passed |
+| Forecast generation | Passed |
+| Forecast persistence | Passed |
+| Controller dashboard | Passed |
+| Forecast chart rendering | Passed |
+| Deterministic Agent planning | Passed |
+| Agent recommendation rendering | Passed |
+| Report resolution | Passed |
+| Resolution timestamp and response time | Passed |
+| Controller logout | Passed |
+| Frontend production build | Passed |
+| Final Agent corrections and Gemini verification | Pending |
+
+The complete citizen-to-controller report lifecycle was
+successfully demonstrated during baseline integration.
+
+## 13. Security
+
+- Passwords are stored using Argon2id hashing.
+- Controller endpoints require signed JWTs.
+- JWTs expire after 60 minutes.
+- Vision requests require a separate service token.
+- Database queries use parameterized SQL.
+- Actual credentials and local environment files are excluded
+  from Git.
+- Logout clears the frontend session but does not revoke
+  previously issued tokens.
+
+This is a local academic prototype, not a production-hardened
+municipal platform.
+
+Production deployment requires HTTPS, rate limiting,
+restricted network exposure, secure database credentials,
+token lifecycle improvements and further security testing.
+
+## 14. Known Limitations
+
+- Synthetic reports are used for demonstration.
+- Vision confidence is not equivalent to overall model accuracy.
+- Image-based severity does not measure physical damage directly.
+- Multiple civic issues in one image may produce ambiguous results.
+- Geographical proxy forecasts are estimates rather than direct
   measurements from the requested ward.
-- Direct and proxy coverage can change after each refresh.
-- Recent input older than 24 hours is rejected.
-- The 48-hour forecast horizon starts at the last observed
-  measurement, not the current time.
-- Consumers should filter elapsed timestamps when displaying
-  future predictions.
-- Data refresh and database backfill are manually triggered.
-- The forecasting API generates predictions on demand.
-- The sensor inventory is fixed until metadata is updated.
-- Full integration with vision, agent and frontend services
-  requires group-level testing.
+- Direct observation coverage depends on sensor availability.
+- PM2.5-based AQI is not a complete multi-pollutant AQI.
+- The severe AQI band uses a project-specific approximation.
+- Forecasts begin at the last observation, not the current time.
+- Frontend forecast timestamps and proxy disclosure require
+  further presentation refinement.
+- Data refresh and forecast backfill are manually triggered.
+- The sensor inventory remains fixed until metadata is updated.
+- Final Agent prioritisation and Gemini verification are pending.
+- Concurrent duplicate submission behaviour has not been
+  comprehensively tested.
+
+## 15. Repository and Supporting Documentation
+
+Repository:
+
+https://github.com/caspian-1901/civic-digital-twin
+
+Supporting documentation:
+
+- AUTH_SETUP.md: controller authentication and security setup
+- CONTRACTS.md: API integration contracts
+- frontend/README.md: frontend-specific documentation
+- .env.example: root configuration template
+- services/forecast/.env.example: OpenAQ configuration template
 
