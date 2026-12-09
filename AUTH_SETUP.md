@@ -67,5 +67,12 @@ not revoke previously issued tokens.
 Production deployment requires HTTPS,
 rate limiting and further security hardening.
 
-Full Vision and Agent integration testing
-remains dependent on Person 2.
+Baseline Vision, Agent and frontend integration
+testing has been completed successfully.
+
+Controller authentication, protected endpoints,
+citizen submission, report resolution and logout
+have been verified.
+
+Final Agent prioritisation corrections and successful
+Gemini enhancement verification remain pending.
