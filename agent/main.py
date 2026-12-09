@@ -1,14 +1,19 @@
+
 import os
+import asyncio
+import json
 from pathlib import Path
 
 import jwt
+from google import genai
 from dotenv import load_dotenv
-
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
+
+# Load environment variables from the project root .env file
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 app = FastAPI(title="Civic Digital Twin - Agent API")
 
@@ -32,6 +37,11 @@ FORECAST_API_URL = os.getenv(
 
 REQUEST_TIMEOUT = 15.0
 
+# Gemini configuration
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_TIMEOUT = 10.0
+
 # JWT configuration — must match the Main API
 JWT_ALGORITHM = "HS256"
 JWT_ISSUER = "civic-digital-twin"
@@ -39,6 +49,10 @@ JWT_AUDIENCE = "civic-controller"
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
+
+# --------------------------------------------------
+# AUTHENTICATION
+# --------------------------------------------------
 
 def get_jwt_secret():
     secret = os.getenv("JWT_SECRET", "")
@@ -82,10 +96,16 @@ def verify_access_token(token: str):
     except jwt.InvalidTokenError:
         raise unauthorized() from None
 
-    if not payload["sub"].isdigit() or int(payload["sub"]) <= 0:
+    subject = payload.get("sub")
+
+    if (
+        not isinstance(subject, str)
+        or not subject.isdigit()
+        or int(subject) <= 0
+    ):
         raise unauthorized()
 
-    if payload["role"] != "controller":
+    if payload.get("role") != "controller":
         raise HTTPException(
             status_code=403,
             detail="Controller permissions required",
@@ -107,16 +127,24 @@ def require_controller(
 
     return verify_access_token(credentials.credentials)
 
+
 def get_auth_headers(token: str):
     return {
         "Authorization": f"Bearer {token}"
     }
 
+
+# --------------------------------------------------
+# MAIN API INTEGRATION
+# --------------------------------------------------
+
 async def fetch_unresolved_reports(token: str):
     import httpx
 
     try:
-        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        async with httpx.AsyncClient(
+            timeout=REQUEST_TIMEOUT
+        ) as client:
             response = await client.get(
                 f"{MAIN_API_URL}/reports",
                 params={"resolved": "false"},
@@ -148,6 +176,11 @@ async def fetch_unresolved_reports(token: str):
         )
 
     return response.json()
+
+
+# --------------------------------------------------
+# FORECAST API INTEGRATION
+# --------------------------------------------------
 
 async def fetch_ward_forecast(token: str, ward_id: int):
     import httpx
@@ -195,11 +228,19 @@ async def fetch_ward_forecast(token: str, ward_id: int):
 
     return response.json()
 
+
+# --------------------------------------------------
+# REPORT GROUPING
+# --------------------------------------------------
+
 def group_reports(reports: list):
     grouped = {}
 
     for report in reports:
-        key = (report["ward_id"], report["issue_class"])
+        key = (
+            report["ward_id"],
+            report["issue_class"],
+        )
 
         if key not in grouped:
             grouped[key] = {
@@ -219,12 +260,19 @@ def group_reports(reports: list):
             "high": 3,
         }
 
-        if severity_order.get(report["severity"], 0) > severity_order.get(
+        if severity_order.get(
+            report["severity"], 0
+        ) > severity_order.get(
             grouped[key]["severity"], 0
         ):
             grouped[key]["severity"] = report["severity"]
 
     return list(grouped.values())
+
+
+# --------------------------------------------------
+# AQI-BASED PRIORITY SCORING
+# --------------------------------------------------
 
 def calculate_aqi_boost(peak_aqi):
     if peak_aqi is None:
@@ -247,11 +295,22 @@ def calculate_priority_score(group: dict, peak_aqi=None):
         "high": 3,
     }
 
-    severity_score = severity_scores.get(group["severity"], 0)
-    report_score = min(group["total_reports"], 10) // 2
+    severity_score = severity_scores.get(
+        group["severity"], 0
+    )
+
+    report_score = min(
+        group["total_reports"], 10
+    ) // 2
+
     aqi_boost = calculate_aqi_boost(peak_aqi)
 
     return severity_score + report_score + aqi_boost
+
+
+# --------------------------------------------------
+# DETERMINISTIC MUNICIPAL ACTIONS
+# --------------------------------------------------
 
 def get_recommended_action(issue: str):
     actions = {
@@ -264,6 +323,11 @@ def get_recommended_action(issue: str):
         issue.lower(),
         "Assign the issue to the appropriate municipal department",
     )
+
+
+# --------------------------------------------------
+# DETERMINISTIC ACTION PLAN
+# --------------------------------------------------
 
 def create_action_plan(grouped_reports: list, forecasts: dict):
     plan = []
@@ -296,17 +360,164 @@ def create_action_plan(grouped_reports: list, forecasts: dict):
         plan.append({
             "ward": f"Ward {ward_id}",
             "issue": issue,
-            "priority": calculate_priority_score(group, peak_aqi),
+            "priority": calculate_priority_score(
+                group, peak_aqi
+            ),
             "action": get_recommended_action(issue),
             "justification": justification,
         })
 
-    plan.sort(key=lambda item: item["priority"], reverse=True)
+    # Priority is calculated deterministically
+    plan.sort(
+        key=lambda item: item["priority"],
+        reverse=True,
+    )
 
+    # Convert scores into priority ranks
     for index, item in enumerate(plan, start=1):
         item["priority"] = index
 
     return plan
+
+
+# --------------------------------------------------
+# GEMINI ACTION PLAN ENHANCEMENT
+# --------------------------------------------------
+
+async def enhance_action_plan(plan: list):
+    # Use deterministic plan if Gemini is not configured
+    if not GEMINI_API_KEY or not plan:
+        return plan
+
+    prompt = f"""
+You are an AI assistant for a municipal civic issue management system.
+
+Review the following deterministic action plan:
+
+{json.dumps(plan, indent=2)}
+
+For every item, generate:
+- index: the original zero-based item index
+- action: a practical, specific municipal response
+- justification: a concise explanation based only on the supplied data
+
+Rules:
+1. Do not change or reorder priorities.
+2. Do not invent facts, resources, locations or observations.
+3. Do not claim that an action has already been completed.
+4. Keep recommendations realistic and actionable.
+5. Return exactly one recommendation for every input item.
+6. Preserve the original meaning of each issue.
+7. Return ONLY valid JSON in this format:
+
+{{
+  "recommendations": [
+    {{
+      "index": 0,
+      "action": "Recommended action",
+      "justification": "Reason for recommendation"
+    }}
+  ]
+}}
+"""
+
+    try:
+        # Create Gemini client inside try so initialization
+        # failures also trigger deterministic fallback.
+        client = genai.Client(
+            api_key=GEMINI_API_KEY
+        )
+
+        response = await asyncio.wait_for(
+            asyncio.to_thread(
+                client.models.generate_content,
+                model=GEMINI_MODEL,
+                contents=prompt,
+            ),
+            timeout=GEMINI_TIMEOUT,
+        )
+
+        if not response.text:
+            return plan
+
+        result = json.loads(response.text)
+
+        # Validate the overall response structure
+        if not isinstance(result, dict):
+            return plan
+
+        recommendations = result.get("recommendations")
+
+        if not isinstance(recommendations, list):
+            return plan
+
+        if len(recommendations) != len(plan):
+            return plan
+
+        enhanced_plan = [
+            dict(item) for item in plan
+        ]
+
+        seen = set()
+
+        for recommendation in recommendations:
+
+            if not isinstance(recommendation, dict):
+                return plan
+
+            index = recommendation.get("index")
+            action = recommendation.get("action")
+            justification = recommendation.get("justification")
+
+            # Validate the index
+            if (
+                not isinstance(index, int)
+                or isinstance(index, bool)
+                or index < 0
+                or index >= len(plan)
+                or index in seen
+            ):
+                return plan
+
+            # Validate the generated text
+            if (
+                not isinstance(action, str)
+                or not action.strip()
+                or len(action) > 240
+                or not isinstance(justification, str)
+                or not justification.strip()
+                or len(justification) > 500
+            ):
+                return plan
+
+            seen.add(index)
+
+            # Only action and justification can be changed.
+            # Ward, issue and priority remain untouched.
+            enhanced_plan[index]["action"] = action.strip()
+            enhanced_plan[index]["justification"] = (
+                justification.strip()
+            )
+
+        # Every original plan item must have one recommendation
+        if len(seen) != len(plan):
+            return plan
+
+        return enhanced_plan
+
+    except Exception as error:
+        print(
+    "Gemini enhancement unavailable: "
+    f"{type(error).__name__}: {error}"
+)
+
+        # Always fall back to the deterministic action plan
+        return plan
+
+
+# --------------------------------------------------
+# API ENDPOINTS
+# --------------------------------------------------
 
 @app.get("/")
 def home():
@@ -314,35 +525,52 @@ def home():
         "message": "Civic Digital Twin Agent API is running"
     }
 
+
 @app.post("/agent/plan")
 async def generate_plan(
     credentials: HTTPAuthorizationCredentials | None = Depends(
         bearer_scheme
     ),
 ):
-    if credentials is None or credentials.scheme.lower() != "bearer":
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+    ):
         raise unauthorized()
 
     token = credentials.credentials
 
     verify_access_token(token)
 
+    # Fetch unresolved reports from Main API
     reports = await fetch_unresolved_reports(token)
 
     if not reports:
         return []
 
+    # Group reports by ward and issue
     grouped_reports = group_reports(reports)
 
     ward_ids = sorted({
-        group["ward_id"] for group in grouped_reports
+        group["ward_id"]
+        for group in grouped_reports
     })
 
+    # Fetch AQI forecasts for the relevant wards
     forecasts = {}
 
     for ward_id in ward_ids:
         forecasts[ward_id] = await fetch_ward_forecast(
-            token, ward_id
+            token,
+            ward_id,
         )
-    
-    return create_action_plan(grouped_reports, forecasts)
+
+    # Generate deterministic plan first
+    plan = create_action_plan(
+        grouped_reports,
+        forecasts,
+    )
+
+    # Enhance action and justification using Gemini.
+    # Priority ranking remains deterministic.
+    return await enhance_action_plan(plan)
