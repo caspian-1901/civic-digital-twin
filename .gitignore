@@ -29,3 +29,13 @@ env/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Model and training outputs
+runs/
+weights/
+*.pt
+models/
+
+# Additional exclusions
+*.pyd
+Thumbs.db
