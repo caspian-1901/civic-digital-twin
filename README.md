@@ -116,7 +116,7 @@ Required configuration:
 Optional configuration:
 
     GEMINI_API_KEY=
-    GEMINI_MODEL=
+    GEMINI_MODEL=gemini-3.1-flash-lite
 
 The default Gemini model is gemini-3.1-flash-lite.
 Any override must be supported by the configured API key.
@@ -564,7 +564,27 @@ enhancement and deterministic fallback testing on December 10,
 2026.
 
 Code review of the corrections has been completed.
-Integrated runtime verification remains pending.
+Integrated runtime verification was completed on December 10, 2026.
+
+- Deterministic Agent integration returned HTTP 200 and 31 recommendations.
+- All 27 AQI priority scoring test cases passed.
+- All 7 controlled forecast filtering and provenance assertions passed.
+- Direct and proxy forecast handling was verified.
+- Gemini enhancement was independently verified using
+  gemini-3.1-flash-lite.
+- The enhanced Agent returned 31 recommendations in 12.36 seconds.
+- The displayed top five priority rankings were preserved.
+- Forecast values, input age and proxy distinctions were retained
+  in the five inspected enhanced recommendations.
+- The explicit recent forecast source label was omitted by Gemini
+  in the inspected output, demonstrating a limitation of
+  prompt-based semantic preservation.
+
+The December 10 forecast refresh produced 10 direct forecast-ready
+wards and 14 proxy wards, covering all 24 Mumbai wards.
+
+The database contains 5,760 forecast records, including 1,152
+records from the December 10 refresh and 4,608 previous records.
 
 Deterministic fallback planning and frontend recommendation
 rendering passed baseline integration testing before these
@@ -634,7 +654,12 @@ integration testing.
 | Resolution timestamp and response time | Passed |
 | Controller logout | Passed |
 | Frontend production build | Passed |
-| Updated Agent implementation | Code review passed |\n| Integrated Agent and Gemini verification | Pending |
+| Updated Agent implementation | Passed |
+| Deterministic AQI scoring | 27/27 cases passed |
+| Future forecast filtering and provenance | 7/7 assertions passed |
+| Integrated Agent and Gemini verification | Passed |
+| December 10 forecast database persistence | Passed |
+| Final frontend refinements | Pending |
 
 The complete citizen-to-controller report lifecycle was
 successfully demonstrated during baseline integration.
@@ -677,7 +702,13 @@ token lifecycle improvements and further security testing.
 - Agent priority scoring is a heuristic and has not been
   validated against real municipal response requirements.
 - Gemini provenance preservation relies on prompt instructions.
-- Integrated verification of the updated Agent remains pending.
+- Gemini may omit explicit forecast source labels despite prompt
+  instructions.
+- Final frontend refinements remain pending, including future-only
+  forecast display, forecast provenance visibility and response-time
+  statistics refresh after report resolution.
+- Gemini API quota and billing limits have not been independently
+  confirmed.
 - Concurrent duplicate submission behaviour has not been
   comprehensively tested.
 

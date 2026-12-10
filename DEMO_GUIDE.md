@@ -85,8 +85,14 @@ Explain:
 4. Show municipal department recommendations.
 5. Explain deterministic fallback when Gemini is unavailable.
 
-Demonstrate final Agent corrections and Gemini enhancement
-only after they have been integrated and verified.
+Final Agent corrections and Gemini enhancement were integrated
+and verified on December 10, 2026.
+
+Explain that Gemini enhances recommendation wording while
+deterministic logic controls priority rankings.
+
+Gemini may omit some forecast provenance details. The
+deterministic fallback retains explicit forecast source information.
 
 ### E. Closing the Feedback Loop
 
@@ -179,5 +185,8 @@ persistent database volumes.
 
 Baseline end-to-end integration has passed.
 
-Final Agent corrections, Gemini enhancement verification
-and frontend refinements must be verified before submission.
+Final Agent corrections and Gemini enhancement have passed
+integrated verification.
+
+Final frontend refinements and subsequent frontend acceptance
+testing remain pending.

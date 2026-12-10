@@ -75,4 +75,9 @@ citizen submission, report resolution and logout
 have been verified.
 
 Final Agent prioritisation corrections and successful
-Gemini enhancement verification remain pending.
+Gemini enhancement were verified on December 10, 2026.
+
+Gemini credentials are stored in the ignored local .env file.
+The default configured model is gemini-3.1-flash-lite.
+
+Final frontend refinements remain pending.
