@@ -118,9 +118,15 @@ Optional configuration:
     GEMINI_API_KEY=
     GEMINI_MODEL=
 
-The Gemini model must be supported by the configured API key.
-Leave optional Gemini settings unset when using deterministic
-fallback planning.
+The default Gemini model is gemini-3.1-flash-lite.
+Any override must be supported by the configured API key.
+
+Remove or comment out GEMINI_MODEL to use the default.
+Do not leave an empty GEMINI_MODEL assignment when enabling
+Gemini, because an empty value overrides the Python default.
+
+Leave GEMINI_API_KEY unset when using deterministic fallback
+planning.
 
 Never commit actual credentials or share authentication tokens.
 
@@ -274,8 +280,50 @@ not overall model accuracy.
 An additional mixed-issue image produced an inconclusive
 classification result.
 
-Formal model evaluation and dataset split details are
-maintained by the Vision model owner.
+### Vision Dataset and Training
+
+| Dataset split | Images | Percentage |
+|---|---:|---:|
+| Training | 1,875 | 50.15% |
+| Validation | 1,115 | 29.82% |
+| Testing | 749 | 20.03% |
+| Total | 3,739 | 100% |
+
+| Training parameter | Value |
+|---|---|
+| Architecture | YOLO11n |
+| Configured epochs | 50 |
+| Image size | 640 x 640 |
+| Batch size | 16 |
+| GPU | NVIDIA Tesla T4 |
+| Environment | Google Colab |
+| Workers | 2 |
+| Early stopping patience | 15 |
+
+Class mapping: 0 = garbage, 1 = pothole, 2 = waterlogging.
+
+### Vision Model Evaluation
+
+Reported test-set results from the model owner's notebook:
+
+| Metric | Threshold 0.20 | Threshold 0.40 |
+|---|---:|---:|
+| Precision | 0.634 | 0.734 |
+| Recall | 0.516 | 0.451 |
+| F1 score | 0.569 | 0.559 |
+| mAP@50 | 0.487 | 0.419 |
+| mAP@50-95 | 0.307 | 0.278 |
+
+The 0.20 confidence threshold was selected to favour recall
+and reduce missed civic issues.
+
+These are the model owner's recorded evaluation results.
+The formal evaluation has not been independently reproduced
+during integration.
+
+Threshold selection using test-set results is a methodological
+limitation. Future evaluation should select thresholds using
+validation data and retain an untouched test set.
 
 ## 9. Air-Quality Forecasting
 
@@ -419,13 +467,36 @@ Priority scoring considers:
 - Number of corroborating reports
 - Environmental forecast conditions
 
+Priority score calculation:
+
+    severity_score + min(total_reports, 10) // 2 + aqi_boost
+
+Severity scores are low = 1, medium = 2 and high = 3.
+
+The AQI boost applies only to garbage and waterlogging.
+Potholes receive no AQI-based priority adjustment.
+
+Only forecast timestamps strictly later than the current
+UTC time contribute to the peak AQI calculation.
+
 AQI boost thresholds:
 
 | Peak AQI | Boost |
 |---|---:|
-| Above 200 | 0.5 |
-| Above 300 | 1.0 |
+| 200 or below | 0 |
+| Above 200 and up to 300 | 0.5 |
+| Above 300 and up to 400 | 1.0 |
 | Above 400 | 1.5 |
+
+The Agent extracts forecast provenance from API response
+headers, including source ward, proxy usage, forecast source
+and input data age.
+
+These details are included in deterministic justifications
+when available.
+
+If no future forecast readings are available, recommendations
+can still be generated without an AQI-based adjustment.
 
 Municipal action mapping:
 
@@ -463,19 +534,41 @@ justifications without replacing deterministic priority scores.
 
 Configuration uses GEMINI_API_KEY and GEMINI_MODEL.
 
+The default model is gemini-3.1-flash-lite.
+
+Gemini enhances action descriptions and justifications while
+preserving the original ward, issue and priority ranking.
+
+Generated responses are validated for structure, recommendation
+coverage, unique indices and configured text-length limits.
+
+The Gemini prompt instructs the model to preserve forecast
+provenance and distinguish predicted AQI from observations.
+Semantic preservation is prompt-based rather than independently
+enforced through programmatic validation.
+
 The deterministic action plan remains available when Gemini
 is unavailable, times out or returns an invalid response.
 
-### Pending Final Agent Verification
+### Agent Implementation and Verification Status
 
-- Restrict AQI prioritisation to environmentally relevant issues.
-- Exclude elapsed forecast timestamps from priority calculations.
-- Include source ward and proxy information in recommendations.
-- Confirm the final supported Gemini model.
-- Independently verify successful Gemini enhancement.
+The following corrections were implemented in commit c82d225:
+
+- AQI prioritisation restricted to garbage and waterlogging.
+- Elapsed forecast timestamps excluded from priority calculations.
+- Proxy ward, forecast source and input data age disclosure.
+- Default Gemini model updated to gemini-3.1-flash-lite.
+
+The Agent owner reported successful independent Gemini
+enhancement and deterministic fallback testing on December 10,
+2026.
+
+Code review of the corrections has been completed.
+Integrated runtime verification remains pending.
 
 Deterministic fallback planning and frontend recommendation
-rendering have passed baseline integration testing.
+rendering passed baseline integration testing before these
+corrections.
 
 ## 11. Frontend
 
@@ -541,7 +634,7 @@ integration testing.
 | Resolution timestamp and response time | Passed |
 | Controller logout | Passed |
 | Frontend production build | Passed |
-| Final Agent corrections and Gemini verification | Pending |
+| Updated Agent implementation | Code review passed |\n| Integrated Agent and Gemini verification | Pending |
 
 The complete citizen-to-controller report lifecycle was
 successfully demonstrated during baseline integration.
@@ -581,7 +674,10 @@ token lifecycle improvements and further security testing.
   further presentation refinement.
 - Data refresh and forecast backfill are manually triggered.
 - The sensor inventory remains fixed until metadata is updated.
-- Final Agent prioritisation and Gemini verification are pending.
+- Agent priority scoring is a heuristic and has not been
+  validated against real municipal response requirements.
+- Gemini provenance preservation relies on prompt instructions.
+- Integrated verification of the updated Agent remains pending.
 - Concurrent duplicate submission behaviour has not been
   comprehensively tested.
 
@@ -598,4 +694,3 @@ Supporting documentation:
 - frontend/README.md: frontend-specific documentation
 - .env.example: root configuration template
 - services/forecast/.env.example: OpenAQ configuration template
-

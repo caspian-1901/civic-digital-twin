@@ -3,6 +3,7 @@ import os
 import asyncio
 import json
 from pathlib import Path
+from datetime import datetime, timezone
 
 import jwt
 from google import genai
@@ -39,7 +40,7 @@ REQUEST_TIMEOUT = 15.0
 
 # Gemini configuration
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
 GEMINI_TIMEOUT = 10.0
 
 # JWT configuration — must match the Main API
@@ -182,6 +183,7 @@ async def fetch_unresolved_reports(token: str):
 # FORECAST API INTEGRATION
 # --------------------------------------------------
 
+
 async def fetch_ward_forecast(token: str, ward_id: int):
     import httpx
 
@@ -226,7 +228,22 @@ async def fetch_ward_forecast(token: str, ward_id: int):
             detail="Forecast API returned an error",
         )
 
-    return response.json()
+    return {
+        "items": response.json(),
+        "metadata": {
+            "ward_id": response.headers.get("X-Ward-ID"),
+            "source_ward": response.headers.get("X-Source-Ward"),
+            "proxy_used": response.headers.get("X-Proxy-Used"),
+            "input_end": response.headers.get("X-Input-End"),
+            "input_age_hours": response.headers.get(
+                "X-Input-Age-Hours"
+            ),
+            "future_hours": response.headers.get("X-Future-Hours"),
+            "metric": response.headers.get("X-Forecast-Metric"),
+            "source": response.headers.get("X-Forecast-Source"),
+        },
+    }
+
 
 
 # --------------------------------------------------
@@ -303,7 +320,11 @@ def calculate_priority_score(group: dict, peak_aqi=None):
         group["total_reports"], 10
     ) // 2
 
-    aqi_boost = calculate_aqi_boost(peak_aqi)
+    aqi_boost = (
+        calculate_aqi_boost(peak_aqi)
+        if group["issue"].lower() in {"garbage", "waterlogging"}
+        else 0
+    )
 
     return severity_score + report_score + aqi_boost
 
@@ -329,22 +350,46 @@ def get_recommended_action(issue: str):
 # DETERMINISTIC ACTION PLAN
 # --------------------------------------------------
 
+
 def create_action_plan(grouped_reports: list, forecasts: dict):
     plan = []
+    now = datetime.now(timezone.utc)
 
     for group in grouped_reports:
         ward_id = group["ward_id"]
         issue = group["issue"]
 
-        forecast = forecasts.get(ward_id)
+        forecast_data = forecasts.get(ward_id)
+        peak_aqi = None
+        metadata = {}
 
-        if forecast:
-            peak_aqi = max(
-                (item["value"] for item in forecast),
-                default=None,
-            )
-        else:
-            peak_aqi = None
+        if forecast_data:
+            forecast_items = forecast_data.get("items", [])
+            metadata = forecast_data.get("metadata", {})
+
+            future_aqi_values = []
+
+            for item in forecast_items:
+                try:
+                    timestamp = datetime.fromisoformat(
+                        item["ts"].replace("Z", "+00:00")
+                    )
+
+                    # Forecast API timestamps are UTC.
+                    if timestamp.tzinfo is None:
+                        timestamp = timestamp.replace(
+                            tzinfo=timezone.utc
+                        )
+
+                    if timestamp > now:
+                        value = float(item["value"])
+                        future_aqi_values.append(value)
+
+                except (KeyError, TypeError, ValueError):
+                    continue
+
+            if future_aqi_values:
+                peak_aqi = max(future_aqi_values)
 
         justification = (
             f'{group["severity"].capitalize()} severity, '
@@ -353,9 +398,28 @@ def create_action_plan(grouped_reports: list, forecasts: dict):
         )
 
         if peak_aqi is not None:
-            justification += f", forecast peak AQI: {peak_aqi}"
+            justification += f", future forecast peak AQI: {peak_aqi}"
         else:
-            justification += ", AQI forecast unavailable"
+            justification += ", future AQI forecast unavailable"
+
+        if metadata:
+            proxy_used = (metadata.get("proxy_used") or "").lower() == "true"
+            source_ward = metadata.get("source_ward")
+            forecast_source = metadata.get("source")
+            input_age = metadata.get("input_age_hours")
+
+            if proxy_used and source_ward:
+                justification += (
+                    f", forecast based on proxy ward {source_ward}"
+                )
+            elif source_ward:
+                justification += ", forecast based on the requested ward"
+
+            if forecast_source:
+                justification += f", forecast source: {forecast_source}"
+
+            if input_age:
+                justification += f", input data age: {input_age} hours"
 
         plan.append({
             "ward": f"Ward {ward_id}",
@@ -408,7 +472,14 @@ Rules:
 4. Keep recommendations realistic and actionable.
 5. Return exactly one recommendation for every input item.
 6. Preserve the original meaning of each issue.
-7. Return ONLY valid JSON in this format:
+7. Use AQI information only when it is relevant to the issue.
+8. If the justification mentions a proxy ward, explicitly retain
+   that distinction. Do not describe proxy data as direct observations
+   from the requested ward.
+9. Treat forecast AQI as predicted information, not observed AQI.
+10. Do not remove or contradict forecast-source or input-data-age
+    limitations when they are provided.
+11. Return ONLY valid JSON in this format:
 
 {{
   "recommendations": [
@@ -507,9 +578,9 @@ Rules:
 
     except Exception as error:
         print(
-    "Gemini enhancement unavailable: "
-    f"{type(error).__name__}: {error}"
-)
+            "Gemini enhancement unavailable: "
+            f"{type(error).__name__}: {error}"
+        )
 
         # Always fall back to the deterministic action plan
         return plan
