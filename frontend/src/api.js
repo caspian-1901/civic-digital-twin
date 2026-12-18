@@ -4,7 +4,7 @@ const AGENT_BASE = import.meta.env.VITE_AGENT_BASE_URL ?? "http://localhost:8003
 
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 
-async function request(url, options = {}, accessToken) {
+async function request(url, options = {}, accessToken, includeHeaders = false) {
   let response;
   try {
     const headers = new Headers(options.headers || {});
@@ -20,7 +20,8 @@ async function request(url, options = {}, accessToken) {
     const detail = await response.text();
     throw new Error(detail || `Request failed (${response.status})`);
   }
-  return response.json();
+  const data = await response.json();
+  return includeHeaders ? { data, headers: response.headers } : data;
 }
 
 // Expected backend contract: POST /auth/login with { email, password },
@@ -57,10 +58,18 @@ export function getResponseTimes(accessToken) {
   return request(`${API_BASE}/stats/response-times`, {}, accessToken);
 }
 
-export function getForecast({ wardId, hours = 48, accessToken } = {}) {
+export async function getForecast({ wardId, hours = 48, accessToken } = {}) {
   const query = new URLSearchParams({ hours: String(hours) });
   if (wardId != null) query.set("ward_id", String(wardId));
-  return request(`${FORECAST_BASE}/forecast?${query}`, {}, accessToken);
+  const { data, headers } = await request(`${FORECAST_BASE}/forecast?${query}`, {}, accessToken, true);
+  const proxyHeader = headers.get("X-Proxy-Used")?.toLowerCase();
+  return {
+    points: data,
+    sourceWard: headers.get("X-Source-Ward"),
+    proxyUsed: proxyHeader === "true" ? true : proxyHeader === "false" ? false : null,
+    inputEnd: headers.get("X-Input-End"),
+    source: headers.get("X-Forecast-Source"),
+  };
 }
 
 // The Agent service fetches reports and forecasts itself, so this POST has no body.

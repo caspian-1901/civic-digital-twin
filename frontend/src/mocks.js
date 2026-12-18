@@ -12,8 +12,8 @@ export const mockReports = [
 ];
 
 export const mockForecast = Array.from({ length: 48 }, (_, i) => {
-  const time = new Date("2026-09-11T00:00:00");
-  time.setHours(time.getHours() + i);
+  const nextHour = Math.floor(Date.now() / 3600000) * 3600000 + 3600000;
+  const time = new Date(nextHour + i * 3600000);
   return { ts: time.toISOString(), value: 80 + Math.round(40 * Math.sin(i / 4) + 8 * Math.sin(i / 1.8)) };
 });
 

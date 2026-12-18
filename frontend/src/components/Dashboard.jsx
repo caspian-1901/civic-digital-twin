@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import AgentPanel from "./AgentPanel";
 import { mockForecast, mockReports, mockResponseTimes } from "../mocks";
 import { getForecast, getResponseTimes, listReports, resolveReport, USE_MOCKS } from "../api";
+import { futureForecastPoints } from "../forecast";
 
 const CityMap = lazy(() => import("./CityMap"));
 const ForecastChart = lazy(() => import("./ForecastChart"));
@@ -14,13 +15,25 @@ export default function Dashboard({ accessToken }) {
   const [selected, setSelected] = useState(null);
   const [issueFilter, setIssueFilter] = useState("all");
   const [severityFilter, setSeverityFilter] = useState("all");
-  const [forecast, setForecast] = useState(USE_MOCKS ? mockForecast : []);
+  const [forecast, setForecast] = useState(USE_MOCKS ? { points: mockForecast } : null);
+  const [forecastNow, setForecastNow] = useState(Date.now);
   const [loading, setLoading] = useState(!USE_MOCKS);
   const [error, setError] = useState("");
   const [forecastError, setForecastError] = useState("");
   const [responseTimes, setResponseTimes] = useState(USE_MOCKS ? mockResponseTimes : []);
   const [statsError, setStatsError] = useState("");
   const [resolvingId, setResolvingId] = useState(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setForecastNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const refreshStats = useCallback(async () => {
+    if (USE_MOCKS) return;
+    try { setResponseTimes(await getResponseTimes(accessToken)); setStatsError(""); }
+    catch (err) { setStatsError(err.message); }
+  }, [accessToken]);
 
   const refresh = useCallback(async () => {
     if (USE_MOCKS) { setReports(mockReports); setError(""); return; }
@@ -48,13 +61,16 @@ export default function Dashboard({ accessToken }) {
   useEffect(() => {
     if (USE_MOCKS || selected?.ward_id == null) return;
     let cancelled = false;
-    getForecast({ wardId: selected?.ward_id, hours: 48, accessToken })
-      .then((data) => { if (!cancelled) { setForecast(data); setForecastError(""); } })
-      .catch((err) => { if (!cancelled) { setForecast([]); setForecastError(err.message); } });
+    const wardId = selected.ward_id;
+    getForecast({ wardId, hours: 48, accessToken })
+      .then((data) => { if (!cancelled) { setForecast({ ...data, wardId }); setForecastNow(Date.now()); setForecastError(""); } })
+      .catch((err) => { if (!cancelled) { setForecast(null); setForecastError(err.message); } });
     return () => { cancelled = true; };
   }, [selected?.ward_id, accessToken]);
 
   const issues = useMemo(() => [...new Set(reports.map((report) => report.issue_class))], [reports]);
+  const currentForecast = USE_MOCKS || forecast?.wardId === selected?.ward_id ? forecast : null;
+  const futurePoints = useMemo(() => futureForecastPoints(currentForecast?.points, forecastNow), [currentForecast, forecastNow]);
   const highSeverityCount = reports.filter((report) => report.severity === "high").length;
   const wardCount = new Set(reports.map((report) => report.ward_id)).size;
   const resolvedResponseTimes = responseTimes.filter(
@@ -69,10 +85,19 @@ export default function Dashboard({ accessToken }) {
     .sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9) || b.report_count - a.report_count),
   [reports, issueFilter, severityFilter]);
 
+  function selectReport(report) {
+    if (selected?.ward_id !== report.ward_id) setForecastError("");
+    setSelected(report);
+  }
+
   async function handleResolve(id) {
     if (USE_MOCKS) { setReports((current) => current.filter((report) => report.id !== id)); return; }
     setResolvingId(id); setError("");
-    try { await resolveReport(id, accessToken); setReports((current) => current.filter((report) => report.id !== id)); }
+    try {
+      await resolveReport(id, accessToken);
+      setReports((current) => current.filter((report) => report.id !== id));
+      await refreshStats();
+    }
     catch (err) { setError(`Could not resolve report ${id}: ${err.message}`); }
     finally { setResolvingId(null); }
   }
@@ -93,12 +118,21 @@ export default function Dashboard({ accessToken }) {
       <div className="dashboard-grid">
         <section className="panel map-panel" aria-label="Open civic issues map">
           <div className="panel-heading"><div className="panel-title-group"><span className="section-index">01</span><div><h2>City issue map</h2><p>Explore reported issues by location and severity.</p></div></div><span className="panel-tag">LIVE MAP</span></div>
-          <Suspense fallback={<div className="chart-state">Loading map…</div>}><CityMap reports={reports} onSelect={setSelected} /></Suspense>
-          <div className="forecast-heading"><div className="panel-title-group"><span className="section-index">02</span><div><h2>Air quality outlook</h2><p>{selected ? `Ward ${selected.ward_id} · next 48 hours` : USE_MOCKS ? "Sample city forecast · next 48 hours" : "Select a report to view its ward forecast"}</p></div></div><span className="forecast-unit">PM2.5 · µg/m³</span></div>
+          <Suspense fallback={<div className="chart-state">Loading map…</div>}><CityMap reports={reports} onSelect={selectReport} /></Suspense>
+          <div className="forecast-heading"><div className="panel-title-group"><span className="section-index">02</span><div><h2>Air quality outlook</h2><p>{selected ? `Ward ${selected.ward_id} · future predictions` : USE_MOCKS ? "Sample city forecast · future predictions" : "Select a report to view its ward forecast"}</p></div></div><span className="forecast-unit">PM2.5 · µg/m³</span></div>
+          {currentForecast && !USE_MOCKS && <div className="forecast-provenance">
+            <span>{currentForecast.sourceWard ? `Source ward: ${currentForecast.sourceWard}` : "Source ward unavailable"}</span>
+            <span>{currentForecast.proxyUsed === true ? "Proxy observations" : currentForecast.proxyUsed === false ? "Direct observations" : "Proxy status unavailable"}</span>
+            {currentForecast.inputEnd && <span>Last observation: {new Date(currentForecast.inputEnd).toLocaleString()}</span>}
+            {currentForecast.source === "historical" && <span>Historical source</span>}
+          </div>}
+          {currentForecast && <p className="forecast-caption">Only timestamps after the current time are shown. Predictions begin after the latest observation.</p>}
           {forecastError && <div className="notice error" role="alert">{forecastError}</div>}
           {!USE_MOCKS && !selected
             ? <div className="chart-state">Select a report or map marker to load its ward forecast.</div>
-            : <Suspense fallback={<div className="chart-state">Loading forecast chart…</div>}><ForecastChart data={forecast} /></Suspense>}
+            : !currentForecast && !forecastError
+              ? <div className="chart-state">Loading forecast…</div>
+            : <Suspense fallback={<div className="chart-state">Loading forecast chart…</div>}><ForecastChart data={futurePoints} /></Suspense>}
         </section>
         <section className="panel issues-panel" aria-label="Open civic issues">
           <div className="stats-section">
@@ -119,7 +153,7 @@ export default function Dashboard({ accessToken }) {
           <div className="ticket-list">{sorted.map((report) => (
             <article key={report.id} className="ticket-card">
               <span className="severity-dot" style={{ background: dot[report.severity] ?? "#777" }} />
-              <button className="ticket-select" onClick={() => setSelected(report)} aria-label={`View ${report.issue_class}, Ward ${report.ward_id}`}>
+              <button className="ticket-select" onClick={() => selectReport(report)} aria-label={`View ${report.issue_class}, Ward ${report.ward_id}`}>
                 <strong>{report.issue_class} · Ward {report.ward_id}</strong>
                 <span>{report.severity} severity · {report.report_count} reports</span>
               </button>
