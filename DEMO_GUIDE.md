@@ -127,6 +127,8 @@ micrograms per cubic metre.
 
 - 1,152 records per complete forecast snapshot.
 - 4,608 records stored during December 9 testing.
+- 5,760 records stored as of December 10.
+- December 18 backfill successfully saved 1,152 records.
 - Idempotent forecast backfill verified.
 
 ### Vision
@@ -188,5 +190,16 @@ Baseline end-to-end integration has passed.
 Final Agent corrections and Gemini enhancement have passed
 integrated verification.
 
-Final frontend refinements and subsequent frontend acceptance
-testing remain pending.
+Final frontend refinements passed acceptance testing
+on December 18, 2026.
+
+- Direct and proxy forecast display verified.
+- Future-only forecast timestamps verified.
+- Citizen submission and controller resolution verified.
+- Automatic response-time statistics refresh verified.
+- PostgreSQL report persistence verified.
+- AI Agent recommendation rendering verified.
+- Latest forecast backfill completed for all 24 wards.
+
+Gemini enhancement was independently verified on December 10,
+but was not independently reverified on December 18.

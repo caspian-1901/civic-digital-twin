@@ -80,4 +80,8 @@ Gemini enhancement were verified on December 10, 2026.
 Gemini credentials are stored in the ignored local .env file.
 The default configured model is gemini-3.1-flash-lite.
 
-Final frontend refinements remain pending.
+Final frontend refinements passed integrated acceptance
+testing on December 18, 2026.
+
+Future-only forecast display, forecast provenance visibility
+and automatic response-time statistics refresh were verified.

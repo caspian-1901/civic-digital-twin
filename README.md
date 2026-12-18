@@ -445,7 +445,8 @@ Stored predictions support historical analysis and auditing.
 
 - Forecast coverage: 24 of 24 wards using direct or proxy inputs.
 - Predictions per complete snapshot: 1,152.
-- Stored forecast records in the tested database: 4,608.
+- Stored forecast records as of December 9: 4,608.
+- December 18 tested snapshot: 14 direct wards and 10 proxy wards.
 - December 9 tested snapshot: 1 direct ward and 23 proxy wards.
 - December 8 tested snapshot: 13 direct wards and 11 proxy wards.
 - Backfill duplicate prevention: verified.
@@ -583,7 +584,7 @@ Integrated runtime verification was completed on December 10, 2026.
 The December 10 forecast refresh produced 10 direct forecast-ready
 wards and 14 proxy wards, covering all 24 Mumbai wards.
 
-The database contains 5,760 forecast records, including 1,152
+As of December 10, the database contained 5,760 forecast records, including 1,152
 records from the December 10 refresh and 4,608 previous records.
 
 Deterministic fallback planning and frontend recommendation
@@ -659,10 +660,33 @@ integration testing.
 | Future forecast filtering and provenance | 7/7 assertions passed |
 | Integrated Agent and Gemini verification | Passed |
 | December 10 forecast database persistence | Passed |
-| Final frontend refinements | Pending |
+| Final frontend refinements | Passed |
+| December 18 forecast backfill | Passed (1,152 records) |
+| Automatic response statistics refresh | Passed |
+| Direct and proxy forecast disclosure | Passed |
+| Future-only forecast display | Passed |
 
 The complete citizen-to-controller report lifecycle was
 successfully demonstrated during baseline integration.
+
+### Final Acceptance — December 18, 2026
+
+- Frontend lint and real-mode production build passed.
+- Fresh OpenAQ data supported 14 direct and 10 proxy wards.
+- Future-only forecast rendering and provenance disclosure passed.
+- Citizen submission and controller resolution passed.
+- PostgreSQL persistence of resolved report 56 was verified.
+- Ward 14 open complaints changed from 0 to 1 and back to 0.
+- Average response time automatically changed from 71.4 to 57.1 hours.
+- AI Agent recommendations rendered successfully.
+- Forecast backfill saved 1,152 records across all 24 wards.
+
+Response-time changes reflect demonstration data, not measured
+improvements in municipal performance.
+
+Gemini enhancement was independently verified on December 10.
+The December 18 acceptance test verified recommendation rendering,
+not independent Gemini enhancement or semantic accuracy.
 
 ## 13. Security
 
@@ -695,8 +719,6 @@ token lifecycle improvements and further security testing.
 - PM2.5-based AQI is not a complete multi-pollutant AQI.
 - The severe AQI band uses a project-specific approximation.
 - Forecasts begin at the last observation, not the current time.
-- Frontend forecast timestamps and proxy disclosure require
-  further presentation refinement.
 - Data refresh and forecast backfill are manually triggered.
 - The sensor inventory remains fixed until metadata is updated.
 - Agent priority scoring is a heuristic and has not been
@@ -704,9 +726,6 @@ token lifecycle improvements and further security testing.
 - Gemini provenance preservation relies on prompt instructions.
 - Gemini may omit explicit forecast source labels despite prompt
   instructions.
-- Final frontend refinements remain pending, including future-only
-  forecast display, forecast provenance visibility and response-time
-  statistics refresh after report resolution.
 - Gemini API quota and billing limits have not been independently
   confirmed.
 - Concurrent duplicate submission behaviour has not been
