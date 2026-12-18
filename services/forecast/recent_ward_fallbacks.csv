@@ -6,8 +6,8 @@ ward_id,ward_name,has_direct_data,proxy_ward_id,proxy_ward_name,distance_m
 5,E,True,5,E,0.0
 6,F/S,True,6,F/S,0.0
 7,G/S,True,7,G/S,0.0
-8,F/N,False,6,F/S,3699.2
-9,G/N,False,6,F/S,3972.2
+8,F/N,True,8,F/N,0.0
+9,G/N,False,8,F/N,2321.7
 10,N,True,10,N,0.0
 11,R/C,True,11,R/C,0.0
 12,S,True,12,S,0.0
@@ -15,7 +15,7 @@ ward_id,ward_name,has_direct_data,proxy_ward_id,proxy_ward_name,distance_m
 14,K/W,False,19,K/E,4238.2
 15,R/N,False,11,R/C,2929.1
 16,M/E,True,16,M/E,0.0
-17,M/W,False,16,M/E,3294.4
+17,M/W,False,8,F/N,3010.8
 18,H/E,True,18,H/E,0.0
 19,K/E,True,19,K/E,0.0
 20,P/S,False,21,P/N,4309.4

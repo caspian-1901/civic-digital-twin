@@ -25,6 +25,8 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql://civic:civic@db:5432/civic
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      VISION_SERVICE_TOKEN: ${VISION_SERVICE_TOKEN:?VISION_SERVICE_TOKEN is required}
       VISION_URL: ${VISION_URL:-http://host.docker.internal:8001/detect}
     depends_on:
       db:
@@ -36,6 +38,8 @@ services:
       dockerfile: services/forecast/Dockerfile
     ports:
       - "8002:8002"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
 
 volumes:
   civic_postgres_data:

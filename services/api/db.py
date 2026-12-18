@@ -253,3 +253,42 @@ def get_response_times():
                 }
                 for row in rows
             ]
+
+
+def get_controller_by_email(email: str):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    id,
+                    email,
+                    password_hash,
+                    role,
+                    is_active
+                FROM controller_users
+                WHERE email = %s
+                """,
+                (email.strip().lower(),),
+            )
+            return cur.fetchone()
+
+
+def create_controller(email: str, password_hash: str):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO controller_users (
+                    email,
+                    password_hash
+                )
+                VALUES (%s, %s)
+                RETURNING id, email, role, is_active
+                """,
+                (
+                    email.strip().lower(),
+                    password_hash,
+                ),
+            )
+            return cur.fetchone()

@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+httpx
+PyJWT>=2.10,<3
+python-dotenv
+google-genai
