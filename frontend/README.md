@@ -18,9 +18,9 @@ VITE_AGENT_BASE_URL=http://localhost:8003
 
 The vision service is not called directly by the browser: `POST /reports` is expected to accept the image and coordinates and run detection as part of submission. Confirm this flow with the backend team. All services must allow browser CORS requests from the Vite origin (`http://localhost:5173`).
 
-`CONTRACTS.md` does not currently define the JSON request body for `POST /agent/plan`. The frontend currently sends `{ reports }`; agree on that request shape with the service owner before turning off mock mode for agent plans.
-
 The current forecast service returns PM2.5 concentration in micrograms per cubic metre, not AQI. The chart labels the measurement as PM2.5.
+
+The chart filters out timestamps at or before the current time. It displays the source ward and proxy status from the `X-Source-Ward` and `X-Proxy-Used` response headers, plus the last observation time when available. The forecast service must expose these headers through CORS. Response-time statistics are fetched again after a report is resolved.
 
 ## Controller sign-in integration
 
